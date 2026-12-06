@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng uavsim 0.2.1
 
 Dành cho người nhận gói: cài đặt, chạy, huấn luyện, đọc kết quả, chạy trên Kaggle/Colab, viết tác vụ riêng. Bài toán và giao thức đánh giá nằm ở `docs/SPEC.md`;
-các lệnh chạy nhanh và demo nằm ở `README.md`.
+các lệnh chạy nhanh và demo nằm ở `README.md`; một bài làm theo từng bước (hạ cánh, có checkpoint kèm theo) nằm ở `notebooks/tutorial.ipynb`.
 
 ## 1. Gói gồm gì
 ```
@@ -10,6 +10,8 @@ experiments/       quy trình huấn luyện/đánh giá: missions.py (các tác
                    bc_diag.py, plot_sweep.py, make_notebooks.py, make_sweep.py
 notebooks/kaggle/  notebook đã dùng để huấn luyện trên Kaggle (đã gỡ tên tài khoản; xem mục 7)
 docs/media/        GIF demo
+models/            checkpoint mẫu (hạ cánh, 89% trên 128 episode)
+notebooks/tutorial.ipynb   bài làm theo từng bước
 tests/             85 test: vật lý với nghiệm giải tích, cảm biến, tác vụ, API Gymnasium/PettingZoo
 docs/              SPEC.md (đặc tả), USER_GUIDE.md (file này), ASSETS.md
 reports/search_sweep/   kết quả mẫu: nhiều hạt giống, thang giao tiếp, cắt tin nhắn, chẩn đoán bắt chước

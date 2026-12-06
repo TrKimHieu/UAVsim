@@ -2,6 +2,8 @@
 
 ## 0.2.1
 - Quan sát của tác vụ khảo sát có thêm `heading` (cos yaw, sin yaw; `FindCfg.heading`): bản đồ và vị trí ở hệ thế giới còn lệnh ở hệ thân, nên thiếu hướng mũi làm chính sách không biết đi về phía ô chưa khảo sát (`reports/search_sweep/diagnostics`). Kết quả khảo sát trước 0.2.1 không so sánh được.
+- `notebooks/tutorial.ipynb` (hạ cánh, chạy hết trên môi trường sạch), `models/land_stage100.pt`, `notebooks/kaggle/` (mẫu đã gỡ tên tài khoản), README có demo và hướng dẫn Kaggle/Colab.
+- Sửa: các script trong `experiments/` import được trong Jupyter (`sys.stdout.reconfigure` không có ở stdout của Jupyter).
 - `experiments/bc_diag.py`, `ablate_msg.py`, `plot_sweep.py`, `make_sweep.py --tag`; `scripts/make_bundle.py` dựng gói gửi người khác.
 
 ## 0.2.0

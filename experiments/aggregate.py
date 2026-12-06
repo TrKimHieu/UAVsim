@@ -15,7 +15,8 @@ import sys
 import numpy as np
 from scipy import stats
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stdout, "reconfigure"):                       # absent in Jupyter's stdout
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 METRICS = (("success", "thành công"), ("collision", "va chạm"), ("timeout", "hết giờ"))
 TEAM = (("team_success_any", "≥1 UAV tới"), ("team_success_all", "cả đội tới"))

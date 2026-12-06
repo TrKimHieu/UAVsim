@@ -8,7 +8,8 @@ import argparse
 import os
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stdout, "reconfigure"):                       # absent in Jupyter's stdout
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import numpy as np
 import torch
 from PIL import Image

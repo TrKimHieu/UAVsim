@@ -9,7 +9,8 @@ import argparse
 import csv
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # Vietnamese role names; the default console codec on Windows cannot print them
+if hasattr(sys.stdout, "reconfigure"):                       # absent in Jupyter's stdout
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # Vietnamese role names; the default console codec on Windows cannot print them
 import inspect
 import json
 import os

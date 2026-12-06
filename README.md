@@ -98,6 +98,11 @@ Giấy phép: MIT cho mã (`LICENSE`). Tài nguyên 3D trong `assets/` (không n
 
 ## Bắt đầu nhanh (huấn luyện thử)
 
+**Làm theo từng bước:** `notebooks/tutorial.ipynb` (hạ cánh: xem môi trường, đo các chính sách tham chiếu, nạp checkpoint kèm theo `models/land_stage100.pt`, xem một episode thành công, tự huấn luyện).
+Mở bằng `pip install jupyter` rồi `jupyter notebook notebooks/tutorial.ipynb`, hoặc trên Colab: https://colab.research.google.com/github/TrKimHieu/UAVsim/blob/main/notebooks/tutorial.ipynb (chưa thử trên Colab). Đã chạy hết 14 ô trên máy sạch (CPU, ~3 phút).
+
+Lệnh dòng lệnh:
+
 ```
 pip install -e ".[gym,viz,dev]"          # Python >= 3.10; bản đã thử: requirements-lock.txt
 python -m pytest tests -q                # kiểm chứng (vài phút); thêm extra [usd] để chạy cả test xuất USD

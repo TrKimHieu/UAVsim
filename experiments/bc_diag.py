@@ -12,7 +12,8 @@ import json
 import os
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stdout, "reconfigure"):                       # absent in Jupyter's stdout
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
