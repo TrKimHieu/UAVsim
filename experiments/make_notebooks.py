@@ -7,6 +7,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.environ.get("NOTEBOOK_OUT", "notebooks")      # folder under the repo root
 SCALE = float(sys.argv[1]) if len(sys.argv) > 1 and __name__ == "__main__" else 1.0
 OWNER, DATASET = os.environ.get("KAGGLE_USERNAME", "your-kaggle-username"), "uavsim-src"   # --owner of make_sweep.py overrides it
 TASKS = {
@@ -69,7 +70,7 @@ REPORT = '''display(Markdown(open(f"{OUT}/report.md", encoding="utf-8").read().r
 
 
 def main():
-    os.makedirs(os.path.join(ROOT, "notebooks"), exist_ok=True)
+    os.makedirs(os.path.join(ROOT, OUT_DIR), exist_ok=True)
     for task, (n, title, minutes) in TASKS.items():
         m = {"task": task, "seed": 0, "envs": ENVS[task], "minutes": round(minutes * SCALE, 1), "dataset": DATASET}
         cells = [md(f"# {title}\n\nHuấn luyện PPO trên GPU với `uavsim` (env Gymnasium/PettingZoo theo lô), đánh giá với các đường cơ sở, dựng GIF các giai đoạn, và báo cáo tự động.\n"
@@ -82,7 +83,7 @@ def main():
                  md("## 6. Báo cáo"), code(REPORT)]
         nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}},
               "nbformat": 4, "nbformat_minor": 5}
-        d = os.path.join(ROOT, "notebooks", f"task{n}_{task}")
+        d = os.path.join(ROOT, OUT_DIR, f"task{n}_{task}")
         os.makedirs(d, exist_ok=True)
         json.dump(nb, open(os.path.join(d, f"task{n}_{task}.ipynb"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         meta = {"id": f"{OWNER}/uavsim-task{n}-{task}", "title": f"uavsim task{n} {task}", "code_file": f"task{n}_{task}.ipynb", "language": "python",

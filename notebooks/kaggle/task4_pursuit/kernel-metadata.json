@@ -1,0 +1,15 @@
+{
+ "id": "your-kaggle-username/uavsim-task4-pursuit",
+ "title": "uavsim task4 pursuit",
+ "code_file": "task4_pursuit.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "true",
+ "dataset_sources": [
+  "your-kaggle-username/uavsim-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

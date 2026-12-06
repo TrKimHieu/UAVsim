@@ -17,6 +17,86 @@ isaac/, blender/     xuất USD, giảm poly cây, render Blender
 tests/               kiểm chứng với nghiệm giải tích + bộ kiểm chuẩn của Gymnasium/PettingZoo
 ```
 
+## Mô tả
+
+`uavsim` là bộ mô phỏng nhiều UAV bay trong rừng đồi núi, chạy theo lô trên PyTorch (CPU hoặc GPU), có giao diện chuẩn Gymnasium và PettingZoo, dùng để thử **học tăng cường** cho các bài toán điều hướng và tìm kiếm.
+Địa hình, cây (thân trụ, tán elipsoid), gió, va chạm giải tích, và các cảm biến (lidar, camera, cảm biến bãi đáp...) dùng chung hình học với cảnh 3D.
+
+Tác vụ đi kèm (`experiments/missions.py`): đi tới điểm đích; hạ cánh xuống bãi đáp trong tầm nhìn; **khảo sát để tìm bãi đáp chưa biết vị trí** (một UAV, hai phase: khảo sát rồi bay tới); đuổi bắt hai UAV; và
+nhiều UAV cùng khảo sát với bốn bậc giao tiếp (không / trong tầm 60 m / tin nhắn học được / hoàn hảo). PPO viết sẵn (`uavsim/rl/ppo.py`) và quy trình huấn luyện, đánh giá, dựng GIF, báo cáo (`experiments/run.py`).
+
+**Trạng thái: bản nghiên cứu 0.2.1, kết quả mới ở mức huấn luyện thử.** Điều đã chứng minh và chưa chứng minh (3 hạt giống, 40 phút mỗi lần, đánh giá trên thế giới cố định; chi tiết ở `reports/search_sweep/README.md`):
+- Chính sách học được vượt xa lang thang ngẫu nhiên, ví dụ khảo sát một UAV có hướng mũi tới bãi đáp **57,8% ± 5,1%** so với **~10%**; nhưng **vẫn thua** đường quét luống viết tay (72,7%).
+- Giao tiếp có giá trị đo được (3 UAV, cả đội tới bãi đáp: 6% không liên lạc → 66% liên lạc hoàn hảo), nhưng **chưa chứng minh được rằng chính sách học ra giao thức giao tiếp**: bỏ tin nhắn chỉ làm tụt ~3,5 điểm, khoảng tin cậy chồng nhau.
+- Hằng số vật lý và cảm biến là giá trị điển hình, chưa hiệu chỉnh trên máy thật. Đặc tả và giới hạn đầy đủ: `docs/SPEC.md`.
+
+## Demo
+
+Mỗi GIF là **một episode thành công** của chính sách đã huấn luyện (chọn từ nhiều episode, nên không đại diện cho tỉ lệ thành công). Bản đồ nhìn từ trên: bãi đáp là đĩa vàng chữ H vẽ trên nền đất;
+vùng trắng và xanh là nơi camera trước và camera nhìn xuống **thật sự** nhìn thấy (cây che sẽ khoét lỗ); góc dưới là hai camera trên UAV.
+
+| Đi tới điểm đích xa (đường cơ sở 59%, học được 43%) | Hạ cánh xuống bãi đáp (89%) | Khảo sát tìm bãi đáp, một UAV |
+|---|---|---|
+| ![](docs/media/pointgoal.gif) | ![](docs/media/land.gif) | ![](docs/media/find.gif) |
+
+| Đuổi bắt (pursuer học được, bắt được ở giây 10) | 3 UAV khảo sát chung, báo cho nhau |
+|---|---|
+| ![](docs/media/pursuit.gif) | ![](docs/media/team.gif) |
+
+Các GIF khảo sát (một và nhiều UAV) thuộc chính sách phiên bản 0.2.0 (chưa có quan sát hướng mũi). Tự tạo GIF thành công từ checkpoint của bạn: `python experiments/showcase.py --task land --ckpt <stage_100.pt> --out outputs/showcase --n 2`.
+
+## Huấn luyện trên Kaggle
+
+Cần tài khoản Kaggle đã xác minh số điện thoại (để bật GPU và Internet). Kaggle chỉ cho **2 phiên GPU cùng lúc** mỗi tài khoản và có hạn mức GPU theo tuần; hàng đợi GPU đôi khi chờ hơn 1 giờ.
+
+1. Tạo notebook mới → **Settings**: *Accelerator* = GPU (T4 là loại đã dùng), *Internet* = On.
+2. Dán ba ô sau và chạy:
+```python
+!git clone --depth 1 https://github.com/TrKimHieu/UAVsim.git
+%cd UAVsim
+!pip install -q -e ".[gym,viz]"          # torch có sẵn trên Kaggle, không bị cài lại
+```
+```python
+# ~40 phút: huấn luyện + đánh giá + GIF + báo cáo. Đổi --task: pointgoal, land, find, pursuit, team, team_none, team_oracle, team_learned
+!python experiments/run.py --task find --minutes 40 --envs 256 --device cuda --seed 0 --out /kaggle/working/exp/find_s0
+```
+```python
+from IPython.display import Image, Markdown, display
+display(Image("/kaggle/working/exp/find_s0/curves.png"))
+display(Markdown(open("/kaggle/working/exp/find_s0/report.md", encoding="utf-8").read()))
+```
+3. Kết quả nằm trong `/kaggle/working/exp/find_s0` (`curves.png`, `eval.json`, `train_log.csv`, `checkpoints/`, `gifs/`, `report.md`); lưu bằng **Save Version → Save & Run All** rồi tải ở tab *Output*.
+4. **Nhiều hạt giống** (cần để có sai số): chạy lại với `--seed 1`, `--seed 2`... rồi `python experiments/aggregate.py "outputs/find_s*"`. Để tạo sẵn một notebook cho mỗi (tác vụ, hạt giống) và đẩy lên bằng Kaggle CLI:
+```
+pip install kaggle
+python experiments/make_sweep.py --owner <tên-tài-khoản> --tasks find --seeds 0,1,2 --out notebooks_sweep
+kaggle kernels push -p notebooks_sweep/find_s0
+```
+   Các notebook này đọc mã từ một dataset riêng tư tên `uavsim-src` (gồm `uavsim/`, `experiments/`, `scripts/`); xem `docs/USER_GUIDE.md` mục 7 và mẫu ở `notebooks/kaggle/`. Cách `git clone` ở trên không cần dataset.
+
+*(Đã chạy thật trên Kaggle: cách dùng dataset và các lệnh `run.py`. Cách `git clone` ở trên chỉ khác ở bước lấy mã, chưa được chạy thử trên Kaggle.)*
+
+Ngân sách tham khảo trên T4 (256 env): khảo sát một UAV ~8,5 triệu bước trong 40 phút; ba UAV ~23 triệu bước trong 40 phút (mỗi phiên cả quy trình ~45 phút).
+
+## Huấn luyện trên Google Colab
+
+*(Quy trình cài đặt giống Kaggle; chưa được thử trên Colab, hãy báo lại nếu gặp lỗi.)*
+
+1. **Runtime → Change runtime type → GPU** (T4 hoặc tốt hơn).
+2. Chạy:
+```python
+!git clone --depth 1 https://github.com/TrKimHieu/UAVsim.git
+%cd UAVsim
+!pip install -q -e ".[gym,viz]"
+from google.colab import drive; drive.mount("/content/drive")      # để kết quả không mất khi phiên bị ngắt
+```
+```python
+!python experiments/run.py --task find --minutes 30 --envs 256 --device cuda --seed 0 --out /content/drive/MyDrive/uavsim/find_s0
+```
+- Phiên Colab miễn phí có thể bị ngắt khi nhàn rỗi hoặc sau vài giờ: đặt `--minutes` nhỏ hơn thời lượng phiên; checkpoint các mốc 25%, 50%, 100% được lưu trong `--out/checkpoints`.
+- Xem GIF trong notebook: `from IPython.display import Image; Image("/content/drive/MyDrive/uavsim/find_s0/gifs/stage_100.gif")`.
+- Không có GPU: dùng `--device cpu --envs 32`, chậm hơn nhiều (~0,6 nghìn bước/giây); đủ để thử luồng chạy, không đủ để huấn luyện bài khó.
+
 Giấy phép: MIT cho mã (`LICENSE`). Tài nguyên 3D trong `assets/` (không nằm trong gói) có giấy phép riêng của từng nguồn: xem `docs/ASSETS.md`.
 
 ## Bắt đầu nhanh (huấn luyện thử)

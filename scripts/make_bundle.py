@@ -13,9 +13,9 @@ from uavsim import __version__
 
 TOP = ["uavsim", "experiments", "tests", "docs", "scripts", "isaac", "blender"]
 FILES = ["LICENSE", "README.md", "CHANGELOG.md", "pyproject.toml", "requirements.txt", "requirements-lock.txt", ".gitignore", "assets/species.json"]
-RESULTS = ["reports/search_sweep"]                 # small tables, figure, raw eval.json / train_log.csv; other report folders hold GIFs and checkpoints
+RESULTS = ["reports/search_sweep", "notebooks/kaggle"]                 # small tables, figure, raw eval.json / train_log.csv; other report folders hold GIFs and checkpoints
 SKIP_DIRS = {"__pycache__", ".pytest_cache", "checkpoints", "gifs"}
-SKIP_EXT = {".pyc", ".pt", ".gif"}
+SKIP_EXT = {".pyc", ".pt"}              # docs/media holds the demo GIFs; report GIFs live in "gifs" folders (skipped)
 _GENERIC = r"gmail\.com|gho_[A-Za-z0-9]|ghp_[A-Za-z0-9]|KGAT[_]|access_tok[e]n"        # email domain, token values, token file name
 # Names to keep out (accounts, local user name) are NOT written here: set BUNDLE_PRIVATE="name1|name2" before running.
 PRIVATE = re.compile(_GENERIC + ("|" + os.environ["BUNDLE_PRIVATE"] if os.environ.get("BUNDLE_PRIVATE") else ""), re.I)

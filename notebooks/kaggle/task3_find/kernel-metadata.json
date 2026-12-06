@@ -1,0 +1,15 @@
+{
+ "id": "your-kaggle-username/uavsim-task3-find",
+ "title": "uavsim task3 find",
+ "code_file": "task3_find.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "true",
+ "dataset_sources": [
+  "your-kaggle-username/uavsim-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

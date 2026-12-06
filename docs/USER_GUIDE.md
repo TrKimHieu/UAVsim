@@ -1,14 +1,15 @@
 # Hướng dẫn sử dụng uavsim 0.2.1
 
-Dành cho người nhận gói: cài đặt, chạy, huấn luyện, đọc kết quả, chạy trên Kaggle, viết tác vụ riêng. Bài toán và giao thức đánh giá nằm ở `docs/SPEC.md`;
-một bài làm theo từng bước nằm ở `notebooks/tutorial.ipynb`.
+Dành cho người nhận gói: cài đặt, chạy, huấn luyện, đọc kết quả, chạy trên Kaggle/Colab, viết tác vụ riêng. Bài toán và giao thức đánh giá nằm ở `docs/SPEC.md`;
+các lệnh chạy nhanh và demo nằm ở `README.md`.
 
 ## 1. Gói gồm gì
 ```
 uavsim/            mô phỏng (config, world, terrain, sim, sensors, rays, task, mission, env, gym_api, viz, policies, rl/ppo.py)
 experiments/       quy trình huấn luyện/đánh giá: missions.py (các tác vụ), run.py, showcase.py, aggregate.py, ablate_msg.py,
                    bc_diag.py, plot_sweep.py, make_notebooks.py, make_sweep.py
-notebooks/         tutorial.ipynb (làm theo) và kaggle/ (notebook đã dùng để huấn luyện trên Kaggle, đã gỡ tên tài khoản)
+notebooks/kaggle/  notebook đã dùng để huấn luyện trên Kaggle (đã gỡ tên tài khoản; xem mục 7)
+docs/media/        GIF demo
 tests/             85 test: vật lý với nghiệm giải tích, cảm biến, tác vụ, API Gymnasium/PettingZoo
 docs/              SPEC.md (đặc tả), USER_GUIDE.md (file này), ASSETS.md
 reports/search_sweep/   kết quả mẫu: nhiều hạt giống, thang giao tiếp, cắt tin nhắn, chẩn đoán bắt chước
@@ -78,7 +79,7 @@ camera trước/camera nhìn xuống **thật sự** nhìn thấy (tính từ t�
    python experiments/make_sweep.py --owner <tên> --tasks find,team --seeds 0,1,2 --out notebooks_sweep   # nhiều hạt giống
    kaggle kernels push -p notebooks_sweep/find_s0
    ```
-3. Mẫu đã dùng nằm ở `notebooks/kaggle/` (chỗ tên tài khoản là `your-kaggle-username`; sửa `kernel-metadata.json` và dòng `dataset_sources` thành tài khoản của bạn).
+3. Mẫu đã dùng nằm ở `notebooks/kaggle/` (chỗ tên tài khoản là `your-kaggle-username`; sửa `id` và `dataset_sources` trong `kernel-metadata.json` thành tài khoản của bạn). Không muốn tạo dataset: dùng cách `git clone` trong `README.md`.
 - Mỗi notebook cài thư viện, chép dataset, chạy `experiments/run.py` rồi hiển thị đường cong, bảng, GIF và báo cáo; kết quả nằm trong `/kaggle/working/exp/<tác vụ>`.
 - **Giới hạn đã gặp:** mỗi tài khoản chỉ chạy được 2 phiên GPU cùng lúc (đẩy thêm sẽ báo "Maximum batch GPU session count"); hàng đợi GPU có khi chờ hơn 1 giờ; tải kết quả về đôi khi lỗi mạng, chạy lại lệnh `kaggle kernels output ... -o`. Một phiên khảo sát 3 UAV mất ~45 phút.
 

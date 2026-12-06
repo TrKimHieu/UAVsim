@@ -1,0 +1,15 @@
+{
+ "id": "your-kaggle-username/uavsim-task2-land",
+ "title": "uavsim task2 land",
+ "code_file": "task2_land.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "true",
+ "dataset_sources": [
+  "your-kaggle-username/uavsim-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

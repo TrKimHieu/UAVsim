@@ -1,0 +1,15 @@
+{
+ "id": "your-kaggle-username/uavsim-task5-team",
+ "title": "uavsim task5 team",
+ "code_file": "task5_team.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "true",
+ "dataset_sources": [
+  "your-kaggle-username/uavsim-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}

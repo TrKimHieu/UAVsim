@@ -1,0 +1,15 @@
+{
+ "id": "your-kaggle-username/uavsim-task1-pointgoal",
+ "title": "uavsim task1 pointgoal",
+ "code_file": "task1_pointgoal.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": "true",
+ "enable_gpu": "true",
+ "enable_internet": "true",
+ "dataset_sources": [
+  "your-kaggle-username/uavsim-src"
+ ],
+ "competition_sources": [],
+ "kernel_sources": []
+}
