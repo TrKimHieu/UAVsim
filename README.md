@@ -22,10 +22,11 @@ tests/               kiểm chứng với nghiệm giải tích + bộ kiểm ch
 `uavsim` là bộ mô phỏng nhiều UAV bay trong rừng đồi núi, chạy theo lô trên PyTorch (CPU hoặc GPU), có giao diện chuẩn Gymnasium và PettingZoo, dùng để thử **học tăng cường** cho các bài toán điều hướng và tìm kiếm.
 Địa hình, cây (thân trụ, tán elipsoid), gió, va chạm giải tích, và các cảm biến (lidar, camera, cảm biến bãi đáp...) dùng chung hình học với cảnh 3D.
 
-Tác vụ đi kèm (`experiments/missions.py`): đi tới điểm đích; hạ cánh xuống bãi đáp trong tầm nhìn; **khảo sát để tìm bãi đáp chưa biết vị trí** (một UAV, hai phase: khảo sát rồi bay tới); đuổi bắt hai UAV; và
-nhiều UAV cùng khảo sát với bốn bậc giao tiếp (không / trong tầm 60 m / tin nhắn học được / hoàn hảo). PPO viết sẵn (`uavsim/rl/ppo.py`) và quy trình huấn luyện, đánh giá, dựng GIF, báo cáo (`experiments/run.py`).
+**Bộ tác vụ chính là bãi đáp** (`experiments/missions.py`): `land` (hạ cánh xuống bãi đáp trong tầm nhìn); `find` (**khảo sát để tìm bãi đáp chưa biết vị trí**, một UAV, hai phase: khảo sát rồi bay tới); và
+`team*` (nhiều UAV thả ở các nơi khác nhau cùng khảo sát, báo cho nhau, với bốn bậc giao tiếp: không / trong tầm 60 m / tin nhắn học được / hoàn hảo). Hai tác vụ phụ (`pointgoal` đi tới điểm đích, `pursuit` đuổi bắt) chỉ là ví dụ viết tác vụ. PPO viết sẵn (`uavsim/rl/ppo.py`) và quy trình huấn luyện, đánh giá, dựng GIF, báo cáo (`experiments/run.py`).
 
 **Trạng thái: bản nghiên cứu 0.2.1, kết quả mới ở mức huấn luyện thử.** Điều đã chứng minh và chưa chứng minh (3 hạt giống, 40 phút mỗi lần, đánh giá trên thế giới cố định; chi tiết ở `reports/search_sweep/README.md`):
+- Hạ cánh: chính sách học được đạt **89%** (script viết tay 77%, ngẫu nhiên 0%).
 - Chính sách học được vượt xa lang thang ngẫu nhiên, ví dụ khảo sát một UAV có hướng mũi tới bãi đáp **57,8% ± 5,1%** so với **~10%**; nhưng **vẫn thua** đường quét luống viết tay (72,7%).
 - Giao tiếp có giá trị đo được (3 UAV, cả đội tới bãi đáp: 6% không liên lạc → 66% liên lạc hoàn hảo), nhưng **chưa chứng minh được rằng chính sách học ra giao thức giao tiếp**: bỏ tin nhắn chỉ làm tụt ~3,5 điểm, khoảng tin cậy chồng nhau.
 - Hằng số vật lý và cảm biến là giá trị điển hình, chưa hiệu chỉnh trên máy thật. Đặc tả và giới hạn đầy đủ: `docs/SPEC.md`.
@@ -35,15 +36,11 @@ nhiều UAV cùng khảo sát với bốn bậc giao tiếp (không / trong tầ
 Mỗi GIF là **một episode thành công** của chính sách đã huấn luyện (chọn từ nhiều episode, nên không đại diện cho tỉ lệ thành công). Bản đồ nhìn từ trên: bãi đáp là đĩa vàng chữ H vẽ trên nền đất;
 vùng trắng và xanh là nơi camera trước và camera nhìn xuống **thật sự** nhìn thấy (cây che sẽ khoét lỗ); góc dưới là hai camera trên UAV.
 
-| Đi tới điểm đích xa (đường cơ sở 59%, học được 43%) | Hạ cánh xuống bãi đáp (89%) | Khảo sát tìm bãi đáp, một UAV |
+| Hạ cánh xuống bãi đáp (học được 89%) | Khảo sát tìm bãi đáp, một UAV | 3 UAV khảo sát chung, báo cho nhau |
 |---|---|---|
-| ![](docs/media/pointgoal.gif) | ![](docs/media/land.gif) | ![](docs/media/find.gif) |
+| ![](docs/media/land.gif) | ![](docs/media/find.gif) | ![](docs/media/team.gif) |
 
-| Đuổi bắt (pursuer học được, bắt được ở giây 10) | 3 UAV khảo sát chung, báo cho nhau |
-|---|---|
-| ![](docs/media/pursuit.gif) | ![](docs/media/team.gif) |
-
-Các GIF khảo sát (một và nhiều UAV) thuộc chính sách phiên bản 0.2.0 (chưa có quan sát hướng mũi). Tự tạo GIF thành công từ checkpoint của bạn: `python experiments/showcase.py --task land --ckpt <stage_100.pt> --out outputs/showcase --n 2`.
+Hai GIF khảo sát (một và nhiều UAV) thuộc chính sách phiên bản 0.2.0 (chưa có quan sát hướng mũi). Tự tạo GIF thành công từ checkpoint của bạn: `python experiments/showcase.py --task land --ckpt <stage_100.pt> --out outputs/showcase --n 2`.
 
 ## Huấn luyện trên Kaggle
 
@@ -57,7 +54,7 @@ Cần tài khoản Kaggle đã xác minh số điện thoại (để bật GPU v
 !pip install -q -e ".[gym,viz]"          # torch có sẵn trên Kaggle, không bị cài lại
 ```
 ```python
-# ~40 phút: huấn luyện + đánh giá + GIF + báo cáo. Đổi --task: pointgoal, land, find, pursuit, team, team_none, team_oracle, team_learned
+# ~40 phút: huấn luyện + đánh giá + GIF + báo cáo. Đổi --task: land, find, team, team_none, team_oracle, team_learned (phụ: pointgoal, pursuit)
 !python experiments/run.py --task find --minutes 40 --envs 256 --device cuda --seed 0 --out /kaggle/working/exp/find_s0
 ```
 ```python
