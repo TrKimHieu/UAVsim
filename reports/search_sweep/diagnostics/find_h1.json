@@ -1,0 +1,72 @@
+{
+ "task": "find",
+ "heading": true,
+ "keys": [
+  "proprio",
+  "pos",
+  "heading",
+  "visited",
+  "pad_est",
+  "pad_known"
+ ],
+ "rounds": [
+  {
+   "round": 0,
+   "beta": 1.0,
+   "samples": 51200,
+   "mse": 0.0037792432121932507
+  },
+  {
+   "round": 1,
+   "beta": 0.5,
+   "samples": 102400,
+   "mse": 0.005160625092685223
+  },
+  {
+   "round": 2,
+   "beta": 0.25,
+   "samples": 153600,
+   "mse": 0.00591316120699048
+  },
+  {
+   "round": 3,
+   "beta": 0.125,
+   "samples": 204800,
+   "mse": 0.006743203848600388
+  }
+ ],
+ "imitator": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.2734375,
+   "collision": 0.0078125,
+   "timeout": 0.71875,
+   "mean_time_success_s": 49.07428741455078
+  },
+  "team_success_any": 0.2734375,
+  "team_success_all": 0.2734375,
+  "time_to_first_detection_s": 44.888893127441406,
+  "time_to_reach_s": 48.97428512573242,
+  "coverage_at_end": 0.3065234422683716,
+  "overlap": null,
+  "link_rate_at_end": null
+ },
+ "expert": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.75,
+   "collision": 0.046875,
+   "timeout": 0.203125,
+   "mean_time_success_s": 84.15103912353516
+  },
+  "team_success_any": 0.75,
+  "team_success_all": 0.75,
+  "time_to_first_detection_s": 81.26667022705078,
+  "time_to_reach_s": 84.05104064941406,
+  "coverage_at_end": 0.5686132311820984,
+  "overlap": null,
+  "link_rate_at_end": null
+ }
+}

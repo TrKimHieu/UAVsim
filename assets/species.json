@@ -1,0 +1,38 @@
+[
+ {
+  "name": "fir_tree_01__0",
+  "source": "assets/raw/polyhaven/fir_tree_01/fir_tree_01_1k.gltf",
+  "root": 0,
+  "height": 18.92510986328125,
+  "trunk_r": 0.6658441388607025,
+  "crown_base": 3.8,
+  "crown_r": 3.701973234416472,
+  "contain": 0.994995,
+  "fill": 0.45555873106601885,
+  "vertices": 400000
+ },
+ {
+  "name": "fir_tree_01__2",
+  "source": "assets/raw/polyhaven/fir_tree_01/fir_tree_01_1k.gltf",
+  "root": 2,
+  "height": 14.520581245422363,
+  "trunk_r": 0.7110322868824005,
+  "crown_base": 5.55,
+  "crown_r": 3.737589654541302,
+  "contain": 0.99497,
+  "fill": 0.28444236176194937,
+  "vertices": 400000
+ },
+ {
+  "name": "tree_small_02",
+  "source": "assets/raw/polyhaven/tree_small_02/tree_small_02_1k.gltf",
+  "root": 0,
+  "height": 4.556740760803223,
+  "trunk_r": 0.1768151527643204,
+  "crown_base": 1.55,
+  "crown_r": 3.5333587412797454,
+  "contain": 0.9949775,
+  "fill": 0.28792569659442724,
+  "vertices": 400000
+ }
+]

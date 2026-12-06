@@ -1,0 +1,60 @@
+{
+ "task": "team_none",
+ "title": "Nhi\u1ec1u UAV c\u00f9ng kh\u1ea3o s\u00e1t \u0111\u1ec3 t\u00ecm b\u00e3i \u0111\u00e1p (kh\u00f4ng li\u00ean l\u1ea1c)",
+ "minutes": 40.0,
+ "iters": null,
+ "envs": 256,
+ "n_uav": 3,
+ "seed": 1,
+ "device": "cuda",
+ "hp": {
+  "gamma": 0.99,
+  "lam": 0.95,
+  "lr": 0.0003,
+  "lr_final": 0.1,
+  "epochs": 4,
+  "minibatches": 4,
+  "clip": 0.2,
+  "ent": 0.0,
+  "vf": 0.5,
+  "max_grad": 0.5,
+  "horizon": 64,
+  "hidden": [
+   256,
+   256
+  ],
+  "init_log_std": -0.5
+ },
+ "obs_keys": [
+  "proprio",
+  "pos",
+  "visited",
+  "pad_est",
+  "pad_known",
+  "others"
+ ],
+ "obs_dim": 419,
+ "action_dim": 3,
+ "groups": {
+  "agent": [
+   0,
+   1,
+   2
+  ]
+ },
+ "episode_s": 150.0,
+ "world": {
+  "size": 200.0,
+  "res": 1.0,
+  "relief": 30.0,
+  "density": 0.05,
+  "collision": "flag",
+  "cruise_agl": [
+   25.0,
+   30.0
+  ]
+ },
+ "control_hz": 10.0,
+ "torch": "2.11.0+cu130",
+ "gpu": "Tesla T4"
+}

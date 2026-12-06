@@ -1,0 +1,70 @@
+{
+ "\u0111\u00e3 hu\u1ea5n luy\u1ec7n": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.5625,
+   "collision": 0.078125,
+   "timeout": 0.359375,
+   "mean_time_success_s": 53.51945114135742
+  },
+  "team_success_any": 0.5625,
+  "team_success_all": 0.5625,
+  "time_to_first_detection_s": 45.693328857421875,
+  "time_to_reach_s": 53.41944885253906,
+  "coverage_at_end": 0.4529687166213989,
+  "overlap": null,
+  "link_rate_at_end": null
+ },
+ "random": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.0078125,
+   "collision": 0.0,
+   "timeout": 0.9921875,
+   "mean_time_success_s": 95.9000015258789
+  },
+  "team_success_any": 0.0078125,
+  "team_success_all": 0.0078125,
+  "time_to_first_detection_s": 96.35555267333984,
+  "time_to_reach_s": 95.80000305175781,
+  "coverage_at_end": 0.1582617312669754,
+  "overlap": null,
+  "link_rate_at_end": null
+ },
+ "random_walk (lang thang m\u01b0\u1ee3t)": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.078125,
+   "collision": 0.0,
+   "timeout": 0.921875,
+   "mean_time_success_s": 67.05000305175781
+  },
+  "team_success_any": 0.078125,
+  "team_success_all": 0.078125,
+  "time_to_first_detection_s": 71.49000549316406,
+  "time_to_reach_s": 66.94999694824219,
+  "coverage_at_end": 0.3251952826976776,
+  "overlap": null,
+  "link_rate_at_end": null
+ },
+ "lawnmower (qu\u00e9t lu\u1ed1ng, vi\u1ebft tay)": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.7265625,
+   "collision": 0.0390625,
+   "timeout": 0.234375,
+   "mean_time_success_s": 75.50645446777344
+  },
+  "team_success_any": 0.7265625,
+  "team_success_all": 0.7265625,
+  "time_to_first_detection_s": 72.79586791992188,
+  "time_to_reach_s": 75.40645599365234,
+  "coverage_at_end": 0.5447851419448853,
+  "overlap": null,
+  "link_rate_at_end": null
+ }
+}

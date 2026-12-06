@@ -1,0 +1,163 @@
+[{"stream_name":"stderr","time":7.328791115,"data":"/usr/local/lib/python3.13/dist-packages/nbformat/validator.py:434: MissingIDFieldWarning: Cell is missing an id field, this will become a hard error in future nbformat versions. You may want to use `normalize()` on your notebooks before validations (available since nbformat 5.1.4). Previous versions of nbformat are fixing this issue transparently, and will stop doing so in the future.\n"}
+,{"stream_name":"stderr","time":7.328848827,"data":"  _validate(nbdict, ref, version, version_minor, relax_add_props)\n"}
+,{"stream_name":"stderr","time":8.293180393,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":8.293216822,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":8.293222504,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":8.293226836,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":8.946987809,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":8.947016167,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":8.947021532,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":8.947025648,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stdout","time":16.845961978,"data":"python 3.13.16 | torch 2.11.0+cu130 | cuda True Tesla T4\n"}
+,{"stream_name":"stdout","time":21.338368084,"data":"['experiments', 'isaac', 'scripts', 'tests', 'uavsim']\n"}
+,{"stream_name":"stdout","time":21.352629069,"data":"/usr/bin/python3 experiments/run.py --task find --minutes 40.0 --device cuda --envs 256 --seed 2 --out /kaggle/working/exp/find --eval-envs 64 --eval-batches 2\n"}
+,{"stream_name":"stdout","time":96.127757698,"data":"[find] E=256 agents=1 device=cuda obs_dim=413\n"}
+,{"stream_name":"stdout","time":96.331748695,"data":"[find] E=256 agents=1 device=cuda obs_dim=413\n"}
+,{"stream_name":"stdout","time":100.800080248,"data":"it    1 steps   0.02M   0.1min sps   3896 succ 0.00 coll 0.00 trunc 0.00 | agent +0.054\n"}
+,{"stream_name":"stdout","time":101.002389109,"data":"it    1 steps   0.02M   0.1min sps   3896 succ 0.00 coll 0.00 trunc 0.00 | agent +0.054\n"}
+,{"stream_name":"stdout","time":104.949944457,"data":"it    2 steps   0.03M   0.1min sps   4031 succ 0.00 coll 0.00 trunc 0.00 | agent +0.008\n"}
+,{"stream_name":"stdout","time":105.15279273,"data":"it    2 steps   0.03M   0.1min sps   4031 succ 0.00 coll 0.00 trunc 0.00 | agent +0.008\n"}
+,{"stream_name":"stdout","time":109.07193976,"data":"it    3 steps   0.05M   0.2min sps   4050 succ 0.00 coll 0.00 trunc 0.00 | agent +0.006\n"}
+,{"stream_name":"stdout","time":109.27485253,"data":"it    3 steps   0.05M   0.2min sps   4050 succ 0.00 coll 0.00 trunc 0.00 | agent +0.006\n"}
+,{"stream_name":"stdout","time":142.082015135,"data":"it   11 steps   0.18M   0.8min sps   4032 succ 0.00 coll 0.00 trunc 0.00 | agent +0.016\n"}
+,{"stream_name":"stdout","time":142.285804507,"data":"it   11 steps   0.18M   0.8min sps   4032 succ 0.00 coll 0.00 trunc 0.00 | agent +0.016\n"}
+,{"stream_name":"stdout","time":183.833299082,"data":"it   21 steps   0.34M   1.5min sps   4033 succ 0.00 coll 0.00 trunc 0.00 | agent +0.013\n"}
+,{"stream_name":"stdout","time":184.037333522,"data":"it   21 steps   0.34M   1.5min sps   4033 succ 0.00 coll 0.00 trunc 0.00 | agent +0.013\n"}
+,{"stream_name":"stdout","time":225.835558651,"data":"it   31 steps   0.51M   2.2min sps   3924 succ 1.00 coll 0.00 trunc 0.00 | agent +0.020\n"}
+,{"stream_name":"stdout","time":226.039345513,"data":"it   31 steps   0.51M   2.2min sps   3924 succ 1.00 coll 0.00 trunc 0.00 | agent +0.020\n"}
+,{"stream_name":"stdout","time":267.702795869,"data":"it   41 steps   0.67M   2.9min sps   3928 succ 0.67 coll 0.00 trunc 0.33 | agent +0.014\n"}
+,{"stream_name":"stdout","time":267.906738887,"data":"it   41 steps   0.67M   2.9min sps   3928 succ 0.67 coll 0.00 trunc 0.33 | agent +0.014\n"}
+,{"stream_name":"stdout","time":310.100070028,"data":"it   51 steps   0.84M   3.6min sps   3798 succ 0.25 coll 0.25 trunc 0.50 | agent +0.035\n"}
+,{"stream_name":"stdout","time":310.30389023,"data":"it   51 steps   0.84M   3.6min sps   3798 succ 0.25 coll 0.25 trunc 0.50 | agent +0.035\n"}
+,{"stream_name":"stdout","time":353.671412469,"data":"it   61 steps   1.00M   4.3min sps   3898 succ 0.50 coll 0.00 trunc 0.50 | agent +0.025\n"}
+,{"stream_name":"stdout","time":353.876551232,"data":"it   61 steps   1.00M   4.3min sps   3898 succ 0.50 coll 0.00 trunc 0.50 | agent +0.025\n"}
+,{"stream_name":"stdout","time":397.867556808,"data":"it   71 steps   1.16M   5.0min sps   3476 succ 0.02 coll 0.00 trunc 0.98 | agent +0.083\n"}
+,{"stream_name":"stdout","time":398.072086588,"data":"it   71 steps   1.16M   5.0min sps   3476 succ 0.02 coll 0.00 trunc 0.98 | agent +0.083\n"}
+,{"stream_name":"stdout","time":445.206983718,"data":"it   81 steps   1.33M   5.8min sps   3441 succ 0.33 coll 0.33 trunc 0.33 | agent +0.030\n"}
+,{"stream_name":"stdout","time":445.412982405,"data":"it   81 steps   1.33M   5.8min sps   3441 succ 0.33 coll 0.33 trunc 0.33 | agent +0.030\n"}
+,{"stream_name":"stdout","time":490.791436682,"data":"it   91 steps   1.49M   6.6min sps   3806 succ 0.60 coll 0.20 trunc 0.20 | agent +0.018\n"}
+,{"stream_name":"stdout","time":490.995651783,"data":"it   91 steps   1.49M   6.6min sps   3806 succ 0.60 coll 0.20 trunc 0.20 | agent +0.018\n"}
+,{"stream_name":"stdout","time":538.155484272,"data":"it  101 steps   1.65M   7.4min sps   3435 succ 0.25 coll 0.12 trunc 0.62 | agent +0.046\n"}
+,{"stream_name":"stdout","time":538.359952516,"data":"it  101 steps   1.65M   7.4min sps   3435 succ 0.25 coll 0.12 trunc 0.62 | agent +0.046\n"}
+,{"stream_name":"stdout","time":588.638657577,"data":"it  111 steps   1.82M   8.2min sps   3321 succ 0.50 coll 0.00 trunc 0.50 | agent +0.043\n"}
+,{"stream_name":"stdout","time":588.842741001,"data":"it  111 steps   1.82M   8.2min sps   3321 succ 0.50 coll 0.00 trunc 0.50 | agent +0.043\n"}
+,{"stream_name":"stdout","time":635.314420625,"data":"it  121 steps   1.98M   9.0min sps   3456 succ 0.40 coll 0.07 trunc 0.53 | agent +0.064\n"}
+,{"stream_name":"stdout","time":635.518840097,"data":"it  121 steps   1.98M   9.0min sps   3456 succ 0.40 coll 0.07 trunc 0.53 | agent +0.064\n"}
+,{"stream_name":"stdout","time":682.842090996,"data":"it  131 steps   2.15M   9.8min sps   3669 succ 0.25 coll 0.00 trunc 0.75 | agent +0.039\n"}
+,{"stream_name":"stdout","time":683.046421533,"data":"it  131 steps   2.15M   9.8min sps   3669 succ 0.25 coll 0.00 trunc 0.75 | agent +0.039\n"}
+,{"stream_name":"stdout","time":730.806503335,"data":"it  141 steps   2.31M  10.6min sps   3404 succ 0.06 coll 0.00 trunc 0.94 | agent +0.044\n"}
+,{"stream_name":"stdout","time":731.012823738,"data":"it  141 steps   2.31M  10.6min sps   3404 succ 0.06 coll 0.00 trunc 0.94 | agent +0.044\n"}
+,{"stream_name":"stdout","time":780.768285672,"data":"it  151 steps   2.47M  11.4min sps   3282 succ 0.35 coll 0.06 trunc 0.59 | agent +0.054\n"}
+,{"stream_name":"stdout","time":780.976354143,"data":"it  151 steps   2.47M  11.4min sps   3282 succ 0.35 coll 0.06 trunc 0.59 | agent +0.054\n"}
+,{"stream_name":"stdout","time":827.751839163,"data":"it  161 steps   2.64M  12.2min sps   3654 succ 0.50 coll 0.00 trunc 0.50 | agent +0.041\n"}
+,{"stream_name":"stdout","time":827.956303647,"data":"it  161 steps   2.64M  12.2min sps   3654 succ 0.50 coll 0.00 trunc 0.50 | agent +0.041\n"}
+,{"stream_name":"stdout","time":875.709538993,"data":"it  171 steps   2.80M  13.0min sps   3452 succ 0.43 coll 0.00 trunc 0.57 | agent +0.049\n"}
+,{"stream_name":"stdout","time":875.914094084,"data":"it  171 steps   2.80M  13.0min sps   3452 succ 0.43 coll 0.00 trunc 0.57 | agent +0.049\n"}
+,{"stream_name":"stdout","time":923.949130126,"data":"it  181 steps   2.97M  13.8min sps   3668 succ 0.44 coll 0.11 trunc 0.44 | agent +0.044\n"}
+,{"stream_name":"stdout","time":924.15526218,"data":"it  181 steps   2.97M  13.8min sps   3668 succ 0.44 coll 0.11 trunc 0.44 | agent +0.044\n"}
+,{"stream_name":"stdout","time":972.303448751,"data":"it  191 steps   3.13M  14.6min sps   3614 succ 0.22 coll 0.00 trunc 0.78 | agent +0.048\n"}
+,{"stream_name":"stdout","time":972.509628725,"data":"it  191 steps   3.13M  14.6min sps   3614 succ 0.22 coll 0.00 trunc 0.78 | agent +0.048\n"}
+,{"stream_name":"stdout","time":1020.208827854,"data":"it  201 steps   3.29M  15.4min sps   3610 succ 0.40 coll 0.00 trunc 0.60 | agent +0.039\n"}
+,{"stream_name":"stdout","time":1020.415019677,"data":"it  201 steps   3.29M  15.4min sps   3610 succ 0.40 coll 0.00 trunc 0.60 | agent +0.039\n"}
+,{"stream_name":"stdout","time":1067.407229747,"data":"it  211 steps   3.46M  16.2min sps   3667 succ 0.20 coll 0.00 trunc 0.80 | agent +0.051\n"}
+,{"stream_name":"stdout","time":1067.613571106,"data":"it  211 steps   3.46M  16.2min sps   3667 succ 0.20 coll 0.00 trunc 0.80 | agent +0.051\n"}
+,{"stream_name":"stdout","time":1116.954009268,"data":"it  221 steps   3.62M  17.0min sps   3377 succ 0.24 coll 0.12 trunc 0.65 | agent +0.055\n"}
+,{"stream_name":"stdout","time":1117.160131081,"data":"it  221 steps   3.62M  17.0min sps   3377 succ 0.24 coll 0.12 trunc 0.65 | agent +0.055\n"}
+,{"stream_name":"stdout","time":1164.668015219,"data":"it  231 steps   3.78M  17.8min sps   3596 succ 0.09 coll 0.09 trunc 0.82 | agent +0.047\n"}
+,{"stream_name":"stdout","time":1164.874170655,"data":"it  231 steps   3.78M  17.8min sps   3596 succ 0.09 coll 0.09 trunc 0.82 | agent +0.047\n"}
+,{"stream_name":"stdout","time":1213.450065463,"data":"it  241 steps   3.95M  18.6min sps   3605 succ 0.30 coll 0.10 trunc 0.60 | agent +0.043\n"}
+,{"stream_name":"stdout","time":1213.654662178,"data":"it  241 steps   3.95M  18.6min sps   3605 succ 0.30 coll 0.10 trunc 0.60 | agent +0.043\n"}
+,{"stream_name":"stdout","time":1262.209595994,"data":"it  251 steps   4.11M  19.4min sps   3305 succ 0.24 coll 0.06 trunc 0.71 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1262.415757325,"data":"it  251 steps   4.11M  19.4min sps   3305 succ 0.24 coll 0.06 trunc 0.71 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1310.43778497,"data":"it  261 steps   4.28M  20.2min sps   3413 succ 0.33 coll 0.00 trunc 0.67 | agent +0.056\n"}
+,{"stream_name":"stdout","time":1310.643628008,"data":"it  261 steps   4.28M  20.2min sps   3413 succ 0.33 coll 0.00 trunc 0.67 | agent +0.056\n"}
+,{"stream_name":"stdout","time":1358.546742313,"data":"it  271 steps   4.44M  21.0min sps   3605 succ 0.31 coll 0.08 trunc 0.62 | agent +0.052\n"}
+,{"stream_name":"stdout","time":1358.75167535,"data":"it  271 steps   4.44M  21.0min sps   3605 succ 0.31 coll 0.08 trunc 0.62 | agent +0.052\n"}
+,{"stream_name":"stdout","time":1406.655832383,"data":"it  281 steps   4.60M  21.8min sps   3339 succ 0.33 coll 0.06 trunc 0.61 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1406.862830865,"data":"it  281 steps   4.60M  21.8min sps   3339 succ 0.33 coll 0.06 trunc 0.61 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1454.509685006,"data":"it  291 steps   4.77M  22.6min sps   3385 succ 0.48 coll 0.00 trunc 0.52 | agent +0.057\n"}
+,{"stream_name":"stdout","time":1454.715835569,"data":"it  291 steps   4.77M  22.6min sps   3385 succ 0.48 coll 0.00 trunc 0.52 | agent +0.057\n"}
+,{"stream_name":"stdout","time":1502.965417188,"data":"it  301 steps   4.93M  23.4min sps   3321 succ 0.58 coll 0.11 trunc 0.32 | agent +0.063\n"}
+,{"stream_name":"stdout","time":1503.171843699,"data":"it  301 steps   4.93M  23.4min sps   3321 succ 0.58 coll 0.11 trunc 0.32 | agent +0.063\n"}
+,{"stream_name":"stdout","time":1550.587864754,"data":"it  311 steps   5.10M  24.2min sps   3589 succ 0.42 coll 0.08 trunc 0.50 | agent +0.049\n"}
+,{"stream_name":"stdout","time":1550.792606145,"data":"it  311 steps   5.10M  24.2min sps   3589 succ 0.42 coll 0.08 trunc 0.50 | agent +0.049\n"}
+,{"stream_name":"stdout","time":1599.287155975,"data":"it  321 steps   5.26M  25.1min sps   3554 succ 0.27 coll 0.00 trunc 0.73 | agent +0.044\n"}
+,{"stream_name":"stdout","time":1599.49166662,"data":"it  321 steps   5.26M  25.1min sps   3554 succ 0.27 coll 0.00 trunc 0.73 | agent +0.044\n"}
+,{"stream_name":"stdout","time":1648.694678654,"data":"it  331 steps   5.42M  25.9min sps   3223 succ 0.25 coll 0.08 trunc 0.67 | agent +0.039\n"}
+,{"stream_name":"stdout","time":1648.899974735,"data":"it  331 steps   5.42M  25.9min sps   3223 succ 0.25 coll 0.08 trunc 0.67 | agent +0.039\n"}
+,{"stream_name":"stdout","time":1698.941120285,"data":"it  341 steps   5.59M  26.7min sps   3793 succ 0.43 coll 0.00 trunc 0.57 | agent +0.036\n"}
+,{"stream_name":"stdout","time":1699.145716845,"data":"it  341 steps   5.59M  26.7min sps   3793 succ 0.43 coll 0.00 trunc 0.57 | agent +0.036\n"}
+,{"stream_name":"stdout","time":1747.389411593,"data":"it  351 steps   5.75M  27.5min sps   3621 succ 0.38 coll 0.12 trunc 0.50 | agent +0.041\n"}
+,{"stream_name":"stdout","time":1747.594507768,"data":"it  351 steps   5.75M  27.5min sps   3621 succ 0.38 coll 0.12 trunc 0.50 | agent +0.041\n"}
+,{"stream_name":"stdout","time":1798.665659496,"data":"it  361 steps   5.91M  28.4min sps   3619 succ 0.50 coll 0.08 trunc 0.42 | agent +0.048\n"}
+,{"stream_name":"stdout","time":1798.870737173,"data":"it  361 steps   5.91M  28.4min sps   3619 succ 0.50 coll 0.08 trunc 0.42 | agent +0.048\n"}
+,{"stream_name":"stdout","time":1846.594118318,"data":"it  371 steps   6.08M  29.2min sps   3357 succ 0.50 coll 0.00 trunc 0.50 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1846.798985896,"data":"it  371 steps   6.08M  29.2min sps   3357 succ 0.50 coll 0.00 trunc 0.50 | agent +0.054\n"}
+,{"stream_name":"stdout","time":1894.996161351,"data":"it  381 steps   6.24M  30.0min sps   3575 succ 0.31 coll 0.23 trunc 0.46 | agent +0.049\n"}
+,{"stream_name":"stdout","time":1895.20185117,"data":"it  381 steps   6.24M  30.0min sps   3575 succ 0.31 coll 0.23 trunc 0.46 | agent +0.049\n"}
+,{"stream_name":"stdout","time":1943.277900487,"data":"it  391 steps   6.41M  30.8min sps   3454 succ 0.53 coll 0.06 trunc 0.41 | agent +0.067\n"}
+,{"stream_name":"stdout","time":1943.482743306,"data":"it  391 steps   6.41M  30.8min sps   3454 succ 0.53 coll 0.06 trunc 0.41 | agent +0.067\n"}
+,{"stream_name":"stdout","time":1991.168636696,"data":"it  401 steps   6.57M  31.6min sps   3488 succ 0.36 coll 0.00 trunc 0.64 | agent +0.051\n"}
+,{"stream_name":"stdout","time":1991.376191306,"data":"it  401 steps   6.57M  31.6min sps   3488 succ 0.36 coll 0.00 trunc 0.64 | agent +0.051\n"}
+,{"stream_name":"stdout","time":2039.304536342,"data":"it  411 steps   6.73M  32.4min sps   3424 succ 0.27 coll 0.00 trunc 0.73 | agent +0.050\n"}
+,{"stream_name":"stdout","time":2039.511716554,"data":"it  411 steps   6.73M  32.4min sps   3424 succ 0.27 coll 0.00 trunc 0.73 | agent +0.050\n"}
+,{"stream_name":"stdout","time":2088.897909767,"data":"it  421 steps   6.90M  33.2min sps   3232 succ 0.43 coll 0.14 trunc 0.43 | agent +0.061\n"}
+,{"stream_name":"stdout","time":2089.103352528,"data":"it  421 steps   6.90M  33.2min sps   3232 succ 0.43 coll 0.14 trunc 0.43 | agent +0.061\n"}
+,{"stream_name":"stdout","time":2139.433735988,"data":"it  431 steps   7.06M  34.1min sps   3407 succ 0.41 coll 0.06 trunc 0.53 | agent +0.060\n"}
+,{"stream_name":"stdout","time":2139.638713642,"data":"it  431 steps   7.06M  34.1min sps   3407 succ 0.41 coll 0.06 trunc 0.53 | agent +0.060\n"}
+,{"stream_name":"stdout","time":2187.161829524,"data":"it  441 steps   7.23M  34.9min sps   3609 succ 0.36 coll 0.00 trunc 0.64 | agent +0.050\n"}
+,{"stream_name":"stdout","time":2187.366710938,"data":"it  441 steps   7.23M  34.9min sps   3609 succ 0.36 coll 0.00 trunc 0.64 | agent +0.050\n"}
+,{"stream_name":"stdout","time":2235.660164836,"data":"it  451 steps   7.39M  35.7min sps   3289 succ 0.23 coll 0.14 trunc 0.64 | agent +0.055\n"}
+,{"stream_name":"stdout","time":2235.867557068,"data":"it  451 steps   7.39M  35.7min sps   3289 succ 0.23 coll 0.14 trunc 0.64 | agent +0.055\n"}
+,{"stream_name":"stdout","time":2286.187895016,"data":"it  461 steps   7.55M  36.5min sps   3037 succ 0.33 coll 0.00 trunc 0.67 | agent +0.051\n"}
+,{"stream_name":"stdout","time":2286.396367191,"data":"it  461 steps   7.55M  36.5min sps   3037 succ 0.33 coll 0.00 trunc 0.67 | agent +0.051\n"}
+,{"stream_name":"stdout","time":2337.899612462,"data":"it  471 steps   7.72M  37.4min sps   3111 succ 0.41 coll 0.12 trunc 0.47 | agent +0.049\n"}
+,{"stream_name":"stdout","time":2338.10541916,"data":"it  471 steps   7.72M  37.4min sps   3111 succ 0.41 coll 0.12 trunc 0.47 | agent +0.049\n"}
+,{"stream_name":"stdout","time":2386.962643346,"data":"it  481 steps   7.88M  38.2min sps   2996 succ 0.53 coll 0.00 trunc 0.47 | agent +0.067\n"}
+,{"stream_name":"stdout","time":2387.170441441,"data":"it  481 steps   7.88M  38.2min sps   2996 succ 0.53 coll 0.00 trunc 0.47 | agent +0.067\n"}
+,{"stream_name":"stdout","time":2437.145375633,"data":"it  491 steps   8.04M  39.0min sps   3334 succ 0.27 coll 0.00 trunc 0.73 | agent +0.060\n"}
+,{"stream_name":"stdout","time":2437.350802313,"data":"it  491 steps   8.04M  39.0min sps   3334 succ 0.27 coll 0.00 trunc 0.73 | agent +0.060\n"}
+,{"stream_name":"stdout","time":2486.491430461,"data":"it  501 steps   8.21M  39.8min sps   3435 succ 0.40 coll 0.00 trunc 0.60 | agent +0.064\n"}
+,{"stream_name":"stdout","time":2486.699117783,"data":"it  501 steps   8.21M  39.8min sps   3435 succ 0.40 coll 0.00 trunc 0.60 | agent +0.064\n"}
+,{"stream_name":"stdout","time":2700.751373123,"data":"eval đã huấn luyện {\"agents\": 1, \"agent0\": {\"success\": 0.4453125, \"collision\": 0.1015625, \"timeout\": 0.453125, \"mean_time_success_s\": 63.64561080932617}}\n"}
+,{"stream_name":"stdout","time":2700.957019797,"data":"eval đã huấn luyện {\"agents\": 1, \"agent0\": {\"success\": 0.4453125, \"collision\": 0.1015625, \"timeout\": 0.453125, \"mean_time_success_s\": 63.64561080932617}}\n"}
+,{"stream_name":"stdout","time":2888.776460975,"data":"eval random {\"agents\": 1, \"agent0\": {\"success\": 0.015625, \"collision\": 0.0, \"timeout\": 0.984375, \"mean_time_success_s\": 102.89999389648438}}\n"}
+,{"stream_name":"stdout","time":2888.982085532,"data":"eval random {\"agents\": 1, \"agent0\": {\"success\": 0.015625, \"collision\": 0.0, \"timeout\": 0.984375, \"mean_time_success_s\": 102.89999389648438}}\n"}
+,{"stream_name":"stdout","time":3080.268745388,"data":"eval random_walk (lang thang mượt) {\"agents\": 1, \"agent0\": {\"success\": 0.0546875, \"collision\": 0.0, \"timeout\": 0.9453125, \"mean_time_success_s\": 104.85713195800781}}\n"}
+,{"stream_name":"stdout","time":3080.47442089,"data":"eval random_walk (lang thang mượt) {\"agents\": 1, \"agent0\": {\"success\": 0.0546875, \"collision\": 0.0, \"timeout\": 0.9453125, \"mean_time_success_s\": 104.85713195800781}}\n"}
+,{"stream_name":"stdout","time":3273.7279796,"data":"eval lawnmower (quét luống, viết tay) {\"agents\": 1, \"agent0\": {\"success\": 0.7265625, \"collision\": 0.0390625, \"timeout\": 0.234375, \"mean_time_success_s\": 75.50645446777344}}\n"}
+,{"stream_name":"stdout","time":3273.934370319,"data":"eval lawnmower (quét luống, viết tay) {\"agents\": 1, \"agent0\": {\"success\": 0.7265625, \"collision\": 0.0390625, \"timeout\": 0.234375, \"mean_time_success_s\": 75.50645446777344}}\n"}
+,{"stream_name":"stdout","time":3349.235596823,"data":"gif 000 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3349.442237434,"data":"gif 000 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3424.475594871,"data":"gif 025 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3424.683658936,"data":"gif 025 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3474.348886314,"data":"gif 050 139 frames 26 s mô phỏng; uav_0: thành công\n"}
+,{"stream_name":"stdout","time":3474.557619952,"data":"gif 050 139 frames 26 s mô phỏng; uav_0: thành công\n"}
+,{"stream_name":"stdout","time":3548.962341519,"data":"gif 100 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3548.972353507,"data":"done in 3525 s -\u003e /kaggle/working/exp/find\n"}
+,{"stream_name":"stdout","time":3549.16913863,"data":"gif 100 207 frames 40 s mô phỏng; uav_0: còn bay khi hết đoạn ghi\n"}
+,{"stream_name":"stdout","time":3549.169168458,"data":"done in 3525 s -\u003e /kaggle/working/exp/find\n"}
+,{"stream_name":"stdout","time":3552.48509863,"data":"{'task': 'find', 'envs': 256, 'n_uav': 1, 'minutes': 40.0, 'device': 'cuda', 'gpu': 'Tesla T4', 'obs_dim': 413, 'action_dim': 3}\n"}
+,{"stream_name":"stdout","time":3552.515345578,"data":"đã huấn luyện \n"}
+,{"stream_name":"stdout","time":3552.515377002,"data":"    {'agent0': {'success': 0.445, 'collision': 0.102, 'timeout': 0.453, 'mean_time_success_s': 63.646}} \n"}
+,{"stream_name":"stdout","time":3552.515381807,"data":"    {'team_success_any': 0.45, 'team_success_all': 0.45, 'time_to_first_detection_s': 58.31, 'time_to_reach_s': 63.55, 'coverage_at_end': 0.4}\n"}
+,{"stream_name":"stdout","time":3552.515386754,"data":"random \n"}
+,{"stream_name":"stdout","time":3552.515410859,"data":"    {'agent0': {'success': 0.016, 'collision': 0.0, 'timeout': 0.984, 'mean_time_success_s': 102.9}} \n"}
+,{"stream_name":"stdout","time":3552.515416879,"data":"    {'team_success_any': 0.02, 'team_success_all': 0.02, 'time_to_first_detection_s': 90.67, 'time_to_reach_s': 102.8, 'coverage_at_end': 0.16}\n"}
+,{"stream_name":"stdout","time":3552.515422512,"data":"random_walk (lang thang mượt) \n"}
+,{"stream_name":"stdout","time":3552.515428166,"data":"    {'agent0': {'success': 0.055, 'collision': 0.0, 'timeout': 0.945, 'mean_time_success_s': 104.857}} \n"}
+,{"stream_name":"stdout","time":3552.515433748,"data":"    {'team_success_any': 0.05, 'team_success_all': 0.05, 'time_to_first_detection_s': 74.09, 'time_to_reach_s': 104.76, 'coverage_at_end': 0.35}\n"}
+,{"stream_name":"stdout","time":3552.515439084,"data":"lawnmower (quét luống, viết tay) \n"}
+,{"stream_name":"stdout","time":3552.515447328,"data":"    {'agent0': {'success': 0.727, 'collision': 0.039, 'timeout': 0.234, 'mean_time_success_s': 75.506}} \n"}
+,{"stream_name":"stdout","time":3552.515452467,"data":"    {'team_success_any': 0.73, 'team_success_all': 0.73, 'time_to_first_detection_s': 72.8, 'time_to_reach_s': 75.41, 'coverage_at_end': 0.54}\n"}
+,{"stream_name":"stderr","time":3555.881689599,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":3555.881716229,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":3556.060774509,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":3556.060800504,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":3556.889469195,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to notebook\n"}
+,{"stream_name":"stderr","time":3556.983595928,"data":"[NbConvertApp] Writing 287672 bytes to __notebook__.ipynb\n"}
+,{"stream_name":"stderr","time":3559.537990711,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to html\n"}
+,{"stream_name":"stderr","time":3560.135110445,"data":"[NbConvertApp] Support files will be in __results___files/\n"}
+,{"stream_name":"stderr","time":3560.135136219,"data":"[NbConvertApp] Making directory __results___files\n"}
+,{"stream_name":"stderr","time":3560.135569535,"data":"[NbConvertApp] Writing 377940 bytes to __results__.html\n"}
+]

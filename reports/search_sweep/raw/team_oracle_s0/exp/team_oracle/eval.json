@@ -1,0 +1,118 @@
+{
+ "\u0111\u00e3 hu\u1ea5n luy\u1ec7n": {
+  "episodes": 128,
+  "agents": 3,
+  "agent0": {
+   "success": 0.828125,
+   "collision": 0.0390625,
+   "timeout": 0.1328125,
+   "mean_time_success_s": 44.54245376586914
+  },
+  "agent1": {
+   "success": 0.8046875,
+   "collision": 0.09375,
+   "timeout": 0.1015625,
+   "mean_time_success_s": 43.47087478637695
+  },
+  "agent2": {
+   "success": 0.8359375,
+   "collision": 0.0625,
+   "timeout": 0.1015625,
+   "mean_time_success_s": 44.05607604980469
+  },
+  "team_success_any": 0.875,
+  "team_success_all": 0.7265625,
+  "time_to_first_detection_s": 27.816965103149414,
+  "time_to_reach_s": 43.92848205566406,
+  "coverage_at_end": 0.5866015553474426,
+  "overlap": 0.4112561345100403,
+  "link_rate_at_end": 1.0
+ },
+ "random": {
+  "episodes": 128,
+  "agents": 3,
+  "agent0": {
+   "success": 0.015625,
+   "collision": 0.015625,
+   "timeout": 0.96875,
+   "mean_time_success_s": 127.0999984741211
+  },
+  "agent1": {
+   "success": 0.015625,
+   "collision": 0.0,
+   "timeout": 0.984375,
+   "mean_time_success_s": 72.25
+  },
+  "agent2": {
+   "success": 0.0234375,
+   "collision": 0.015625,
+   "timeout": 0.9609375,
+   "mean_time_success_s": 58.29999923706055
+  },
+  "team_success_any": 0.0546875,
+  "team_success_all": 0.0,
+  "time_to_first_detection_s": 38.65263366699219,
+  "time_to_reach_s": 81.84285736083984,
+  "coverage_at_end": 0.3712499737739563,
+  "overlap": 0.1821173131465912,
+  "link_rate_at_end": 1.0
+ },
+ "random_walk (lang thang m\u01b0\u1ee3t)": {
+  "episodes": 128,
+  "agents": 3,
+  "agent0": {
+   "success": 0.1015625,
+   "collision": 0.03125,
+   "timeout": 0.8671875,
+   "mean_time_success_s": 56.15384292602539
+  },
+  "agent1": {
+   "success": 0.09375,
+   "collision": 0.0234375,
+   "timeout": 0.8828125,
+   "mean_time_success_s": 89.70000457763672
+  },
+  "agent2": {
+   "success": 0.078125,
+   "collision": 0.0078125,
+   "timeout": 0.9140625,
+   "mean_time_success_s": 44.900001525878906
+  },
+  "team_success_any": 0.2578125,
+  "team_success_all": 0.0,
+  "time_to_first_detection_s": 46.86951446533203,
+  "time_to_reach_s": 64.33999633789062,
+  "coverage_at_end": 0.6888672113418579,
+  "overlap": 0.2937772870063782,
+  "link_rate_at_end": 1.0
+ },
+ "lawnmower (qu\u00e9t lu\u1ed1ng, vi\u1ebft tay)": {
+  "episodes": 128,
+  "agents": 3,
+  "agent0": {
+   "success": 0.9921875,
+   "collision": 0.0078125,
+   "timeout": 0.0,
+   "mean_time_success_s": 41.62205123901367
+  },
+  "agent1": {
+   "success": 0.984375,
+   "collision": 0.015625,
+   "timeout": 0.0,
+   "mean_time_success_s": 42.746826171875
+  },
+  "agent2": {
+   "success": 0.9921875,
+   "collision": 0.0078125,
+   "timeout": 0.0,
+   "mean_time_success_s": 42.607086181640625
+  },
+  "team_success_any": 1.0,
+  "team_success_all": 0.96875,
+  "time_to_first_detection_s": 27.522655487060547,
+  "time_to_reach_s": 42.224212646484375,
+  "coverage_at_end": 0.6396874785423279,
+  "overlap": 0.3050696551799774,
+  "link_rate_at_end": 1.0
+ }
+}

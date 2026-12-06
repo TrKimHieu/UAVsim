@@ -1,0 +1,9 @@
+torch>=2.1
+numpy>=1.24
+scipy>=1.10
+pillow>=10
+gymnasium>=1.0
+pettingzoo>=1.24
+matplotlib>=3.7   # render_mode="human" and the preview scripts
+usd-core>=24.0   # only for isaac/build_usd.py (scene export)
+pytest
