@@ -4,7 +4,8 @@
 - Repo thu về **một nhiệm vụ**: UAV spawn ngẫu nhiên và hạ cánh xuống bãi đáp (`LandTask`). Bỏ các tác vụ khảo sát, đội UAV, đuổi bắt (`FindPadTask`, `TeamFindPadTask`, `PursuitTask`, `CommCfg`), các đường cơ sở tương ứng, và các script/notebook sweep.
 - Bỏ phần 3D (USD, Isaac, Blender, tài nguyên cây, `uavsim/export.py`) và test của nó; `usd-core` không còn là phụ thuộc.
 - `experiments/run.py` và `showcase.py` chỉ còn tác vụ hạ cánh (`--task` mặc định `land`).
-- README và docs viết lại theo hướng dẫn chạy và huấn luyện trên Kaggle: `docs/KAGGLE.md`, `docs/TASK.md`, `notebooks/kaggle_land.ipynb`.
+- README và docs viết lại theo hướng dẫn chạy và huấn luyện trên Kaggle: `docs/KAGGLE.md`, `notebooks/kaggle_land.ipynb`; README mở đầu theo kiểu trang môi trường của Gymnasium (mô tả, action/observation space, thưởng, trạng thái đầu, kết thúc, tham số).
+- Đăng ký `gym.make("UAVLand-v0")` (và `gym.make_vec`) với cấu hình hạ cánh mặc định; `UAVForest-v0` vẫn còn.
 - Cơ chế hạ cánh, quan sát, thưởng không đổi: checkpoint `models/land_stage100.pt` và kết quả 89,1% vẫn đúng.
 
 ## 0.2.1

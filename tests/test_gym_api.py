@@ -188,6 +188,11 @@ def test_pettingzoo_parallel_api_and_agent_removal():
 
 
 def test_land_task_passes_the_checkers():
-    from uavsim.mission import LandTask
-    cfg = replace(SMALL, collision="slide")
-    check_env(UAVGymEnv(cfg, task=LandTask(), sensors=("pad",), altitude_control=True, crash_on_ground=False), skip_render_check=True)
+    cfg = Cfg(size=100.0, res=1.0, relief=10.0, seed=3, density_mean=0.03, collision="slide")
+    env = gym.make("UAVLand-v0", cfg=cfg)                                           # registered id with the landing defaults
+    check_env(env.unwrapped, skip_render_check=True)
+    assert env.action_space.shape == (4,) and {"proprio", "pad_est", "pad_known"} <= set(env.observation_space.spaces)
+    a = env.reset(seed=5)[0]["pad_est"]; b = env.reset(seed=5)[0]["pad_est"]
+    assert np.array_equal(a, b)                                                     # same seed: same world, pad and spawn
+    venv = gym.make_vec("UAVLand-v0", num_envs=4, vectorization_mode="vector_entry_point", cfg=cfg)
+    venv.reset(seed=0); venv.step(venv.action_space.sample())

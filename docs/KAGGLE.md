@@ -1,7 +1,7 @@
 # Chạy và huấn luyện trên Kaggle
 
 Hướng dẫn từng bước để huấn luyện UAV hạ cánh xuống bãi đáp bằng PPO trên GPU của Kaggle, đọc kết quả và chạy nhiều hạt giống.
-Bài toán được mô tả ở [TASK.md](TASK.md). Cách nhanh nhất là mở sẵn notebook [`notebooks/kaggle_land.ipynb`](../notebooks/kaggle_land.ipynb) (mục 2).
+Bài toán (action, observation, thưởng, điều kiện kết thúc) được mô tả ở [README](../README.md). Cách nhanh nhất là mở sẵn notebook [`notebooks/kaggle_land.ipynb`](../notebooks/kaggle_land.ipynb) (mục 2).
 
 ## 1. Chuẩn bị
 

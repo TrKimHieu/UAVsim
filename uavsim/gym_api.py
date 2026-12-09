@@ -4,7 +4,7 @@
   UAVVectorEnv    gymnasium.vector.VectorEnv  N envs of one UAV each, same-step autoreset (info["final_obs"], info["_final_obs"] mask)
   UAVParallelEnv  pettingzoo.ParallelEnv    D UAVs in one env as agents "uav_0".."uav_{D-1}"; finished agents leave `agents`
 
-Registered ids (when gymnasium is installed): "UAVForest-v0", and for gym.make_vec the same id. Everything is deterministic given
+Registered ids (when gymnasium is installed): "UAVLand-v0" (the landing task) and "UAVForest-v0" (task-less, PointGoal by default), and for gym.make_vec the same id. Everything is deterministic given
 reset(seed=...) (same spawns, goals, wind, sensor noise); the world is fixed per instance, options={"world_seed": s} rebuilds it.
 """
 from dataclasses import replace
@@ -206,7 +206,26 @@ class UAVParallelEnv(ParallelEnv):
         pass
 
 
+def _land_defaults(cfg, kw):
+    """The landing setup of experiments/missions.py: 200 m world, solid ground, pad sensor, climb control, 40 s episodes."""
+    return cfg or Cfg(size=200.0, res=1.0, collision="slide"), {"sensors": ("pad",), "altitude_control": True, "crash_on_ground": False,
+                                                                 "episode_s": 40.0, **kw}
+
+
+def make_land(cfg: Cfg | None = None, render_mode=None, **kw):
+    from .mission import LandTask
+    cfg, kw = _land_defaults(cfg, kw)
+    return UAVGymEnv(cfg, LandTask(), render_mode, **kw)
+
+
+def make_land_vec(cfg: Cfg | None = None, num_envs: int = 8, render_mode=None, **kw):
+    from .mission import LandTask
+    cfg, kw = _land_defaults(cfg, kw)
+    return UAVVectorEnv(cfg, num_envs, LandTask(), render_mode, **kw)
+
+
 def register():
+    gym.register(id="UAVLand-v0", entry_point="uavsim.gym_api:make_land", vector_entry_point="uavsim.gym_api:make_land_vec")
     gym.register(id="UAVForest-v0", entry_point="uavsim.gym_api:UAVGymEnv", vector_entry_point="uavsim.gym_api:UAVVectorEnv")
 
 

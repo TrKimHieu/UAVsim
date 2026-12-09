@@ -1,6 +1,6 @@
 ﻿# MULTI-UAV x WILDFIRE
 
-Repo chỉ có **một mục đích**: sim UAV spawn ngẫu nhiên trong rừng/đồi núi và phải hạ cánh thành công xuống bãi đáp (`LandTask`, `uavsim/mission.py`), kèm PPO để huấn luyện trên Kaggle. Đọc `README.md`, `docs/TASK.md`, `docs/KAGGLE.md`.
+Repo chỉ có **một mục đích**: sim UAV spawn ngẫu nhiên trong rừng/đồi núi và phải hạ cánh thành công xuống bãi đáp (`LandTask`, `uavsim/mission.py`), kèm PPO để huấn luyện trên Kaggle. Đọc `README.md` (đặc tả bài toán theo kiểu trang môi trường Gymnasium: phải sửa cùng lúc khi đổi `LandTask`) và `docs/KAGGLE.md`.
 Mọi thứ khác (tìm bãi đáp, đội UAV, đuổi bắt, USD/Blender/Isaac, tài nguyên 3D, báo cáo cũ) đã chuyển ra `D:\IsaacProjects\UAVxFP_archive\` (ngoài repo, 2026-12-09), kèm bản nén `D:\IsaacProjects\UAVxFP_backup.zip` (trừ `assets/`, `outputs/`). Không đưa chúng quay lại repo nếu không được yêu cầu.
 
 * Chạy: `python -m pytest tests -q` (Python 3.12 hệ thống: torch, scipy, pytest, gymnasium, pettingzoo). Huấn luyện: `python experiments/run.py --minutes 40 --envs 256 --device cuda`.
@@ -8,5 +8,5 @@ Mọi thứ khác (tìm bãi đáp, đội UAV, đuổi bắt, USD/Blender/Isaac
 * Mọi thay đổi dynamics phải kèm test với nghiệm giải tích trong `tests/test_physics.py`.
 * Cảm biến và render không được đổi quỹ đạo (chúng dùng luồng ngẫu nhiên riêng); có test.
 * Đổi `LandTask` (quan sát, thưởng, điều kiện thành công) làm checkpoint `models/land_stage100.pt` và số liệu trong README/`reports/task2_land` hết hiệu lực: phải huấn luyện lại và cập nhật các con số đó.
-* Không có git ở máy này. `outputs/` là sản phẩm sinh ra, xoá được.
+* Git local (`main`, remote `origin` = github.com/TrKimHieu/UAVsim, chưa đẩy). `outputs/` là sản phẩm sinh ra, xoá được, không vào git.
 * Sửa file tiếng Việt bằng công cụ Edit/Write (UTF-8), không đọc-ghi lại bằng `Get-Content | Set-Content` của PowerShell 5.1 (làm hỏng dấu).
