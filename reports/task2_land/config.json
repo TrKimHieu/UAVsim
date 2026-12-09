@@ -1,0 +1,55 @@
+{
+ "task": "land",
+ "title": "H\u1ea1 c\u00e1nh xu\u1ed1ng b\u00e3i \u0111\u00e1p trong t\u1ea7m nh\u00ecn",
+ "minutes": 40.0,
+ "iters": null,
+ "envs": 256,
+ "n_uav": 1,
+ "seed": 0,
+ "device": "cuda",
+ "hp": {
+  "gamma": 0.99,
+  "lam": 0.95,
+  "lr": 0.0003,
+  "lr_final": 0.1,
+  "epochs": 4,
+  "minibatches": 4,
+  "clip": 0.2,
+  "ent": 0.0,
+  "vf": 0.5,
+  "max_grad": 0.5,
+  "horizon": 64,
+  "hidden": [
+   256,
+   256
+  ],
+  "init_log_std": -0.5
+ },
+ "obs_keys": [
+  "proprio",
+  "pad_est",
+  "pad_known"
+ ],
+ "obs_dim": 11,
+ "action_dim": 4,
+ "groups": {
+  "agent": [
+   0
+  ]
+ },
+ "episode_s": 40.0,
+ "world": {
+  "size": 200.0,
+  "res": 1.0,
+  "relief": 30.0,
+  "density": 0.05,
+  "collision": "slide",
+  "cruise_agl": [
+   3.0,
+   6.0
+  ]
+ },
+ "control_hz": 10.0,
+ "torch": "2.11.0+cu130",
+ "gpu": "Tesla T4"
+}

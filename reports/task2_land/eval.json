@@ -1,0 +1,47 @@
+{
+ "\u0111\u00e3 hu\u1ea5n luy\u1ec7n": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.890625,
+   "collision": 0.0703125,
+   "timeout": 0.0,
+   "mean_time_success_s": 5.8833327293396
+  },
+  "team_success_any": 0.890625,
+  "team_success_all": 0.890625,
+  "time_to_first_detection_s": null,
+  "time_to_reach_s": null,
+  "coverage_at_end": null
+ },
+ "random": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.0,
+   "collision": 0.828125,
+   "timeout": 0.15625,
+   "mean_time_success_s": null
+  },
+  "team_success_any": 0.0,
+  "team_success_all": 0.0,
+  "time_to_first_detection_s": null,
+  "time_to_reach_s": null,
+  "coverage_at_end": null
+ },
+ "scripted_lander (vi\u1ebft tay)": {
+  "episodes": 128,
+  "agents": 1,
+  "agent0": {
+   "success": 0.7734375,
+   "collision": 0.1953125,
+   "timeout": 0.0,
+   "mean_time_success_s": 8.987879753112793
+  },
+  "team_success_any": 0.7734375,
+  "team_success_all": 0.7734375,
+  "time_to_first_detection_s": null,
+  "time_to_reach_s": null,
+  "coverage_at_end": null
+ }
+}

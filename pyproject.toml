@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uavsim"
+version = "0.3.0"
+description = "Batched UAV landing simulator (random spawn in a forest, land on the pad) with Gymnasium / PettingZoo interfaces and PPO"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = ["torch>=2.1", "numpy>=1.24", "scipy>=1.10", "pillow>=10"]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=1.0", "pettingzoo>=1.24"]
+viz = ["matplotlib>=3.7"]         # render_mode="human" window and the preview scripts
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["uavsim*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

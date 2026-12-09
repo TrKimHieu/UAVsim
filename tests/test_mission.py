@@ -1,0 +1,90 @@
+"""Pad sensor geometry and the mission tasks (landing, search, team search, pursuit): mechanics checked on controlled worlds."""
+import math
+from dataclasses import replace
+
+import numpy as np
+import pytest
+import torch
+
+from test_sensors import BASE, tree_world
+from uavsim import Cfg, Sim
+from uavsim.env import UAVEnv
+from uavsim.mission import LandCfg, LandTask
+from uavsim.sensors import SensorCfg, Sensors
+
+FLAT = replace(BASE, size=100.0, res=1.0, n_env=1, n_uav=1, seed=2)
+
+
+# ---------------------------------------------------------------- the pad sensor
+def pad_view(sim, sens, pos, yaw, pad):
+    sim.pos[0, 0] = torch.tensor(pos, dtype=torch.float32); sim.yaw[0, 0] = yaw
+    sim.pads = torch.tensor([[pad]], dtype=torch.float32)
+    sens.update(force=True)
+    return bool(sens.out["pad_seen"][0, 0]), sens.out["pad"][0, 0]
+
+
+def test_pad_sensor_range_cone_and_occlusion():
+    sim = Sim(FLAT, tree_world(FLAT, x=10.0, r=0.5, h=30.0, cb=40.0))                 # a tall trunk at (10, 0)
+    s = Sensors(sim, SensorCfg(pad_sigma=0.0), names=("pad",))
+    seen, rel = pad_view(sim, s, (0, 20, 8), 0.0, (20, 20, 0))                           # 20 m ahead, 8 m below, nothing in between
+    assert seen and torch.allclose(rel, torch.tensor([20.0, 0.0, -8.0]), atol=1e-3)     # reported in the body frame, exactly
+    assert not pad_view(sim, s, (0, 20, 8), math.pi, (20, 20, 0))[0]                     # behind the UAV: outside the cone
+    assert not pad_view(sim, s, (0, 20, 8), 0.0, (60, 20, 0))[0]                         # beyond pad_range (40 m)
+    assert not pad_view(sim, s, (0, 0, 8), 0.0, (20, 0, 0))[0]                           # the trunk at (10, 0) is exactly in the way
+    # the rule: the angle between the line to the pad and the cone axis (35 deg below forward) must be < 65 deg
+    for yaw_deg, expect in ((0, True), (60, True), (100, False), (180, False)):
+        got = pad_view(sim, s, (0, 20, 8), math.radians(yaw_deg), (20, 20, 0))[0]
+        u = np.array([20.0, 0.0, -8.0]) / np.linalg.norm([20.0, 0.0, -8.0])
+        yaw = math.radians(yaw_deg)
+        axis = np.array([math.cos(yaw) * math.cos(math.radians(35)), math.sin(yaw) * math.cos(math.radians(35)), -math.sin(math.radians(35))])
+        assert got == (np.degrees(np.arccos(u @ axis)) < 65) == expect, yaw_deg
+
+
+# ---------------------------------------------------------------- landing
+LAND_CFG = replace(FLAT, n_env=8, collision="slide", density_mean=0.0)
+
+
+def land_env(**kw):
+    return UAVEnv(LAND_CFG, LandTask(), sensors=("pad",), altitude_control=True, crash_on_ground=False, episode_s=60.0, **kw)
+
+
+def scripted_lander(obs, env, descend=True, fast=False):
+    b = obs["pad_est"] * env.sensor_cfg.pad_range                                         # body-frame vector to the pad
+    agl = obs["proprio"][..., 5]
+    dh = b[..., :2].norm(dim=-1)
+    a = torch.zeros(*b.shape[:2], 4)
+    a[..., :2] = (b[..., :2] * 0.08).clamp(-0.5, 0.5)
+    target = (dh * 0.5).clamp(min=0.2)
+    vz = -((agl - target) * 0.8).clamp(0, 1.2) if descend else torch.zeros_like(agl)
+    a[..., 3] = -1.0 if fast else vz / env.cfg.climb_max
+    return a
+
+
+def run_land(policy, episodes=16):
+    env = land_env(); obs, _ = env.reset(seed=0)
+    while env.outcomes["episodes"] < episodes:
+        obs, *_ = env.step(policy(obs, env))
+    return env.outcomes
+
+
+def test_scripted_pilot_lands_on_the_pad():
+    o = run_land(scripted_lander)
+    assert o["success"] / o["episodes"] >= 0.8, o                                         # the task is solvable and success is detected
+
+
+def test_landing_failures_are_failures():
+    env = land_env(); obs, _ = env.reset(seed=1)
+    o = run_land(lambda ob, e: scripted_lander(ob, e, fast=True))                         # dives at full climb rate: too fast / off the pad
+    assert o["success"] == 0 and o["episodes"] >= 16
+    o = run_land(lambda ob, e: torch.cat([torch.zeros(*ob["pad_est"].shape[:2], 3), torch.full((*ob["pad_est"].shape[:2], 1), -0.3)], -1))   # straight down, never goes to the pad
+    assert o["success"] == 0                                                              # touches the ground 8-25 m from the pad: not a landing
+
+
+def test_land_task_demands_its_environment():
+    cfg = replace(LAND_CFG, collision="flag")
+    with pytest.raises(ValueError, match="slide"):
+        UAVEnv(cfg, LandTask(), sensors=("pad",), altitude_control=True, crash_on_ground=False)
+    with pytest.raises(ValueError, match="pad"):
+        UAVEnv(LAND_CFG, LandTask(), sensors=("lidar2d",), altitude_control=True, crash_on_ground=False)
+    with pytest.raises(ValueError, match="crash_on_ground"):
+        UAVEnv(LAND_CFG, LandTask(), sensors=("pad",), altitude_control=True)

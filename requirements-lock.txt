@@ -1,0 +1,9 @@
+# versions the 85 tests and the sweep were run with (Python 3.12.10, Windows 11); pip install -r requirements-lock.txt
+torch==2.11.0
+numpy==2.5.4
+scipy==1.18.1
+pillow==13.0.0
+gymnasium==1.4.0
+pettingzoo==1.28.0
+matplotlib==3.11.2
+pytest==9.2.0
