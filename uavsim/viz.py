@@ -144,6 +144,15 @@ def render(env, e: int = 0, px: int = 640, camera: bool = True, agent: int = 0, 
             for ang, rr in zip(a[::2], r[u][ok][::2]):
                 X, Y = base.to_px(pos[u, 0] + rr * np.cos(ang), pos[u, 1] + rr * np.sin(ang))
                 d.ellipse([X - 1, Y - 1, X + 1, Y + 1], fill=(255, 255, 255, 160))
+    elif rays and "lidar3d" in env.sens.out:
+        r3 = env.sens.out["lidar3d"][e].cpu().numpy()
+        az_n, el_n = env.sensor_cfg.lidar3d_az, env.sensor_cfg.lidar3d_el[2]
+        ring = r3.reshape(D, el_n, az_n)[:, el_n // 2, :]
+        for u in range(D):
+            ok = ~np.isnan(ring[u]); a = yaw[u] + np.arange(az_n)[ok] * 2 * np.pi / az_n
+            for ang, rr in zip(a, ring[u][ok]):
+                X, Y = base.to_px(pos[u, 0] + rr * np.cos(ang), pos[u, 1] + rr * np.sin(ang))
+                d.ellipse([X - 1, Y - 1, X + 1, Y + 1], fill=(255, 255, 255, 160))
     if camera:                                                                 # what the two cameras really see, under the UAV symbols
         front, cf = _camera(env, e, agent)
         down, cd = _camera(env, e, agent, size=(84, 84), pitch=75.0, fov=(70.0, 70.0), name="down")

@@ -33,6 +33,7 @@ class Sim:
         self.yaw, self.pitch, self.roll, self.agl_set = z(E, D), z(E, D), z(E, D), z(E, D)
         self.wind_mean, self.gust = z(E, 2), z(E, 2)
         self.acc, self.rates = z(E, D, 3), z(E, D, 3)      # world acceleration (m/s^2); body rates p, q, r (rad/s): sensor inputs
+        self.vel_int, self.cmd_filt = z(E, D, 2), z(E, D, 4)
         self.contact = {k: torch.zeros(E, D, dtype=torch.bool, device=dev) for k in ("trunk", "ground", "uav")}
         self.pads = torch.zeros(E, 0, 3, device=dev)        # landing pads (E, P, 3) world points; owned by the task, read by the pad sensor
         self.t = 0.0
@@ -71,7 +72,7 @@ class Sim:
         # new state for all envs, then written only where `mask` (E,) is True; mask=None resets everything and the clock
         new = dict(pos=torch.cat([placed, (h + agl).unsqueeze(-1)], -1), yaw=self._rand(E, D) * 2 * math.pi, agl_set=agl,
                    wind_mean=torch.stack([spd * torch.cos(ang), spd * torch.sin(ang)], -1))
-        for k in ("vel", "acc", "rates", "gust"):
+        for k in ("vel", "acc", "rates", "gust", "vel_int", "cmd_filt"):
             new[k] = torch.zeros_like(getattr(self, k))
         for k in ("pitch", "roll"):
             new[k] = torch.zeros_like(getattr(self, k))
@@ -135,6 +136,12 @@ class Sim:
     def _physics(self, action):
         c, w, dt = self.cfg, self.world, self.cfg.dt
         a = action.clamp(-1, 1)
+        if c.tau_cmd > 0.0:
+            beta = 1.0 - math.exp(-dt / c.tau_cmd)
+            dim = a.shape[-1]
+            self.cmd_filt = self.cmd_filt.clone()
+            self.cmd_filt[..., :dim] = self.cmd_filt[..., :dim] + beta * (a - self.cmd_filt[..., :dim])
+            a = self.cmd_filt[..., :dim]
         v_old, th_old, ph_old = self.vel.clone(), self.pitch.clone(), self.roll.clone()
         x, y, z = self.pos.unbind(-1)
         h, hx, hy = w.ground(x, y)
@@ -153,9 +160,18 @@ class Sim:
                                        sy * cmd[..., 0] + cy * cmd[..., 1]], -1)
         vh = self.vel[..., :2]
 
-        a_cmd = c.k_vel * (v_des - vh)
+        err_h = v_des - vh
+        a_cmd = c.k_vel * err_h
+        if c.k_vel_i > 0.0:
+            a_cmd = a_cmd + c.k_vel_i * self.vel_int
         cap = G * math.tan(c.tilt_max)
-        a_cmd = a_cmd * (cap / a_cmd.norm(dim=-1, keepdim=True).clamp(min=cap))   # norm clip
+        a_norm = a_cmd.norm(dim=-1, keepdim=True)
+        a_cmd = a_cmd * (cap / a_norm.clamp(min=cap))   # norm clip
+        if c.k_vel_i > 0.0:
+            unsat = (a_norm < cap).float()
+            new_int = self.vel_int + unsat * err_h * dt
+            inorm = new_int.norm(dim=-1, keepdim=True)
+            self.vel_int = new_int * (c.vel_int_max / inorm.clamp(min=c.vel_int_max))
         a_wind = c.k_drag * (self.wind_at(agl) - vh)
         vh = vh + (a_cmd + a_wind) * dt
         vh = vh * (c.v_max / vh.norm(dim=-1, keepdim=True).clamp(min=c.v_max))   # hard speed cap
@@ -175,8 +191,14 @@ class Sim:
         # attitude from rotor acceleration in the body frame (FLU: x fwd, y left)
         a_f = cy * a_cmd[..., 0] + sy * a_cmd[..., 1]
         a_l = -sy * a_cmd[..., 0] + cy * a_cmd[..., 1]
-        self.pitch = torch.atan2(a_f, torch.full_like(a_f, G))
-        self.roll = torch.atan2(-a_l, torch.full_like(a_l, G))
+        pitch_des = torch.atan2(a_f, torch.full_like(a_f, G))
+        roll_des = torch.atan2(-a_l, torch.full_like(a_l, G))
+        if c.tau_att > 0.0:
+            alpha = 1.0 - math.exp(-dt / c.tau_att)
+            self.pitch = self.pitch + alpha * (pitch_des - self.pitch)
+            self.roll = self.roll + alpha * (roll_des - self.roll)
+        else:
+            self.pitch, self.roll = pitch_des, roll_des
 
         # domain wall: clamp and cancel the outward velocity
         lim = c.size / 2 - c.uav_r

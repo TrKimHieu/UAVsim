@@ -86,8 +86,8 @@ class PadTracker:
     """Remembers where the pad was last detected (world frame) so a policy without memory still knows. `team=True`: the estimate is
     shared by all agents of an env the moment any of them detects the pad (a broadcast), otherwise each agent keeps its own."""
 
-    def __init__(self, env, team=False):
-        self.env, self.team = env, team
+    def __init__(self, env, team=False, ema_alpha=0.35):
+        self.env, self.team, self.ema_alpha = env, team, float(ema_alpha)
         E, D, dev = env.cfg.n_env, env.cfg.n_uav, env.cfg.device
         self.est = torch.zeros(E, D, 3, device=dev)
         self.known = torch.zeros(E, D, dtype=torch.bool, device=dev)
@@ -109,14 +109,17 @@ class PadTracker:
             n = seen.sum(1, keepdim=True)
             mean = (new * seen[..., None]).sum(1) / n.clamp(min=1)
             any_seen = seen.any(1)
-            team_est = torch.where(any_seen[:, None], mean, self.est[:, 0])
-            team_known = self.known[:, 0] | any_seen
+            was_team = self.known[:, 0]
+            blended = torch.where(was_team[:, None], (1.0 - self.ema_alpha) * self.est[:, 0] + self.ema_alpha * mean, mean)
+            team_est = torch.where(any_seen[:, None], blended, self.est[:, 0])
+            team_known = was_team | any_seen
             self.est = team_est[:, None, :].expand_as(self.est).clone()
             self.known = team_known[:, None].expand_as(self.known).clone()
             self.first = seen & ~was                                             # the finder(s)
             self.team_first = (self.known & ~was)                                # everybody learns it this step
         else:
-            self.est = torch.where(seen[..., None], new, self.est)
+            blended = torch.where(was[..., None], (1.0 - self.ema_alpha) * self.est + self.ema_alpha * new, new)
+            self.est = torch.where(seen[..., None], blended, self.est)
             self.known = self.known | seen
             self.first = self.known & ~was
             self.team_first = self.first
@@ -126,6 +129,12 @@ class PadTracker:
         rel = (self.est - env.sim.pos) * self.known[..., None]
         b = torch.einsum("edji,edj->edi", env.sens.R, rel) / scale
         return b.clamp(-1.5, 1.5)
+
+    def rel_body_close(self, scale=5.0):
+        env = self.env
+        rel = (self.est - env.sim.pos) * self.known[..., None]
+        b = torch.einsum("edji,edj->edi", env.sens.R, rel)
+        return torch.tanh(b / scale)
 
 
 def _need(env, sensor=None, altitude=None, slide=False, no_ground_crash=False):
@@ -148,9 +157,30 @@ class LandCfg:
     touch_agl: float = 0.65               # below this height above ground the UAV has touched down (it rests at Cfg.min_clear = 0.5)
     max_hspeed: float = 1.2               # m/s, last control step before touchdown
     max_vspeed: float = 2.0
-    bonus: float = 20.0
-    crash: float = 10.0
-    time_penalty: float = 0.01
+    bonus: float = 25.0
+    center_bonus: float = 8.0
+    crash: float = 12.0
+    time_penalty: float = 0.04
+    time_penalty_final: float = 0.015
+    w_action_rate: float = 0.05
+    w_action_rate_final: float = 0.18
+    w_att_rate: float = 0.005
+    w_att_rate_final: float = 0.030
+    w_yaw_rate: float = 0.020
+    w_yaw_rate_final: float = 0.100
+    w_tilt: float = 0.030
+    w_tilt_final: float = 0.100
+    w_cruise_tilt_final: float = 0.030
+    w_center_approach: float = 0.020
+    w_center_approach_final: float = 0.060
+    w_hspeed: float = 0.25
+    w_vspeed: float = 0.20
+    w_offpad_low: float = 0.05
+    w_tree_clear: float = 0.10
+    tree_trunk_margin: float = 1.4
+    tree_crown_margin: float = 1.15
+    pad_close_scale: float = 5.0
+    hist_len: int = 2
 
 
 class LandTask(Task):
@@ -162,6 +192,11 @@ class LandTask(Task):
 
     def __init__(self, cfg: LandCfg | None = None):
         self.c = cfg or LandCfg()
+        self._smooth_s = 0.0
+
+    def set_progress(self, frac: float):
+        """Two-stage smoothness curriculum: ramp stability/centering penalties smoothly from frac=0.55 to 0.85."""
+        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.55) / 0.30))
 
     def bind(self, env):
         super().bind(env)
@@ -174,13 +209,23 @@ class LandTask(Task):
         self.tracker = PadTracker(env)
         z = lambda *s, dt=torch.float32: torch.zeros(*s, device=dev, dtype=dt)
         self.prev3, self.dist3, self.dh, self.agl = z(E, D), z(E, D), z(E, D), z(E, D)
+        self._trunk_c, self._crown_c = z(E, D), z(E, D)
         self._pv = z(E, D, 3)
+        self._vh, self._vz = z(E, D), z(E, D)
+        self.hist = z(E, D, self.c.hist_len, 10)
+        self._prev_frame = z(E, D, 10)
         self._succ, self._touch, self._landed, self._crash, self._collided = (z(E, D, dt=torch.bool) for _ in range(5))
         self.touch_dist = z(E, D)                                  # horizontal distance to the pad at touchdown (for reports)
         self._range = env.sensor_cfg.pad_range
 
     def obs_spec(self):
-        return {"pad_est": _spec((3,), -1.5, 1.5), "pad_known": _spec((1,), 0.0, 1.0)}
+        return {
+            "pad_est": _spec((3,), -1.5, 1.5),
+            "pad_close": _spec((3,), -1.0, 1.0),
+            "pad_known": _spec((1,), 0.0, 1.0),
+            "prev_action": _spec((4,), -1.0, 1.0),
+            "motion_hist": _spec((self.c.hist_len * 10,), -3.0, 3.0),
+        }
 
     def reset(self, mask):
         env, c = self.env, self.c
@@ -226,6 +271,14 @@ class LandTask(Task):
         self._geometry()
         self.prev3 = torch.where(mm, self.dist3, self.prev3)
         self._pv = torch.where(mm[..., None], torch.zeros_like(self._pv), self._pv)
+        self.hist = torch.where(mm[..., None, None], torch.zeros_like(self.hist), self.hist)
+        self._prev_frame = torch.where(mm[..., None], self._kin_frame(), self._prev_frame)
+
+    def _kin_frame(self):
+        sim, env = self.env.sim, self.env
+        vb = torch.cat([env.body_xy(sim.vel[..., :2]) / 10.0, sim.vel[..., 2:] / 5.0], -1)
+        att = torch.stack([sim.pitch / 0.7, sim.roll / 0.7, sim.rates[..., 2] / 2.0], -1)
+        return torch.cat([vb, att, env.last_action], -1).clamp(-3.0, 3.0)
 
     def _geometry(self):
         sim = self.env.sim
@@ -233,9 +286,16 @@ class LandTask(Task):
         self.agl = sim.pos[..., 2] - sim.world.ground(sim.pos[..., 0], sim.pos[..., 1])[0]
         self.dh = (sim.pos[..., :2] - pad[..., :2]).norm(dim=-1)
         self.dist3 = (sim.pos - (pad + torch.tensor([0.0, 0.0, 0.3], device=pad.device))).norm(dim=-1)
+        self._trunk_c, self._crown_c = sim.world.clearance(sim.pos[..., 0], sim.pos[..., 1], sim.pos[..., 2])
 
     def observe(self):
-        return {"pad_est": self.tracker.rel_body(self._range), "pad_known": self.tracker.known[..., None].float()}
+        return {
+            "pad_est": self.tracker.rel_body(self._range),
+            "pad_close": self.tracker.rel_body_close(self.c.pad_close_scale),
+            "pad_known": self.tracker.known[..., None].float(),
+            "prev_action": self.env.last_action,
+            "motion_hist": self.hist.flatten(2),
+        }
 
     def update(self, collided, live):
         c = self.c
@@ -249,15 +309,49 @@ class LandTask(Task):
         self._crash = (touch & ~good) | collided
         self._succ |= good
         self.touch_dist = torch.where(touch, self.dh, self.touch_dist)
+        self._vh = self.env.sim.vel[..., :2].norm(dim=-1)
         self._vz = self.env.sim.vel[..., 2]
         self._pv = self.env.sim.vel.clone()
+        self.hist = torch.cat([self._prev_frame.unsqueeze(2), self.hist[:, :, :-1, :]], dim=2)
+        self._prev_frame = self._kin_frame()
 
     def reward(self):
-        c = self.c
+        c, env, s = self.c, self.env, self._smooth_s
+        lerp = lambda a, b: a + s * (b - a)
         prog = self.prev3 - self.dist3
         self.prev3 = self.dist3
-        too_fast = (-self._vz - c.max_vspeed).clamp(min=0) * (self.agl < 3.0)           # descending too fast near the ground
-        return prog - 0.1 * too_fast + c.bonus * self._landed - c.crash * self._crash * (~self._landed) - c.time_penalty
+        near_g = (self.agl < 3.0).float()
+        too_fast_v = (-self._vz - c.max_vspeed).clamp(min=0) * near_g
+        too_fast_h = (self._vh - c.max_hspeed).clamp(min=0) * near_g
+        offpad_low = (2.5 - self.agl).clamp(min=0) * (self.dh > c.pad_r).float()
+        center_funnel = self.dh.clamp(max=4.0) * ((3.5 - self.agl).clamp(min=0.0) / 3.5)
+        da = (env.raw_action - env.prev_action).pow(2).sum(dim=-1).clamp(max=4.0) * (env.steps > 0)[:, None].float()
+        att_rate = env.sim.rates[..., :2].pow(2).sum(dim=-1).clamp(max=4.0)
+        yaw_pen = env.sim.rates[..., 2].pow(2).clamp(max=4.0)
+        tilt2 = env.sim.pitch.pow(2) + env.sim.roll.pow(2)
+        near_pad = ((self.agl < 3.0) & (self.dh < 4.0)).float()
+        tilt_pen = tilt2 * near_pad
+        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.0)
+        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.5)
+        tree_pen = near_trunk + near_crown
+        center = (1.0 - self.dh / c.pad_r).clamp(min=0.0) * self._landed.float()
+        return (
+            prog
+            - c.w_vspeed * too_fast_v
+            - c.w_hspeed * too_fast_h
+            - c.w_offpad_low * offpad_low
+            - lerp(c.w_center_approach, c.w_center_approach_final) * center_funnel
+            - lerp(c.w_action_rate, c.w_action_rate_final) * da
+            - lerp(c.w_att_rate, c.w_att_rate_final) * att_rate
+            - lerp(c.w_yaw_rate, c.w_yaw_rate_final) * yaw_pen
+            - lerp(c.w_tilt, c.w_tilt_final) * tilt_pen
+            - (s * c.w_cruise_tilt_final) * tilt2
+            - c.w_tree_clear * tree_pen
+            + c.bonus * self._landed
+            + c.center_bonus * center
+            - c.crash * self._crash * (~self._landed)
+            - lerp(c.time_penalty, c.time_penalty_final)
+        )
 
     def terminated(self):
         return self._touch

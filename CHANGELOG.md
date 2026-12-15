@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (nhánh `feat/landing-stability-p3`)
+- Nâng cấp toàn diện ổn định bay, né vật cản và thuật toán PPO cho `LandTask` (xem chi tiết thông số, benchmark và hạn chế tại `docs/IMPROVEMENTS.md`):
+  - **Vật lý & Điều khiển (`uavsim/config.py`, `uavsim/sim.py`, `uavsim/env.py`)**: thêm trễ thái độ `tau_att`, bộ lọc lệnh `tau_cmd`, giới hạn tốc độ đổi lệnh `action_slew`, và khâu tích phân PI bù gió `k_vel_i` (giữ mặc định `0.0` cho các task khác để tương thích ngược).
+  - **Cảm biến & Nhiệm vụ (`uavsim/sensors.py`, `uavsim/mission.py`, `experiments/missions.py`)**: lọc EMA cho `PadTracker`, thêm `pad_close`, `prev_action`, `motion_hist`, gắn `lidar3d` lọc bỏ mặt đất (`lidar3d_obstacles_only=True`), và giáo trình 2 pha mượt hóa + căn tâm (`LandTask.set_progress`).
+  - **PPO (`uavsim/rl/ppo.py`)**: `SquashedGaussian`, `RunningNorm` (obs/reward), clipped value loss, KL early stopping, `cosine LR`, và giảm dần `max_log_std`.
+  - **Đánh giá & Tài liệu (`experiments/run.py`, `experiments/run_seeds.py`, `docs/IMPROVEMENTS.md`)**: thêm 5 chỉ số ổn định/sai số tâm, script chạy đa hạt giống `run_seeds.py`, và benchmark `land_p1` (`89.8%`), `land_p2` 3 seed (`93.75 ± 1.91%`), `land_p3` seed 0 (`94.53%`).
+- **Hạn chế đã ghi nhận**: Ưu tiên 3 mới benchmark 1 seed (`seed 0`); `att_rate` (`78.7 °/s`) còn cao hơn `scripted_lander` (`33.5 °/s`); cảm biến `pad` vẫn lý tưởng hóa; checkpoint cũ `models/land_stage100.pt` (`obs_dim=11`) thuộc nhánh `main` không tương thích trực tiếp với `obs_dim=70`.
+
 ## 0.3.0
 - Repo thu về **một nhiệm vụ**: UAV spawn ngẫu nhiên và hạ cánh xuống bãi đáp (`LandTask`). Bỏ các tác vụ khảo sát, đội UAV, đuổi bắt (`FindPadTask`, `TeamFindPadTask`, `PursuitTask`, `CommCfg`), các đường cơ sở tương ứng, và các script/notebook sweep.
 - Bỏ phần 3D (USD, Isaac, Blender, tài nguyên cây, `uavsim/export.py`) và test của nó; `usd-core` không còn là phụ thuộc.

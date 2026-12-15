@@ -65,7 +65,7 @@ def render_stage(task, ppo, ckpt, gif, args, seed):
     frames = [env.render(px=args.px)]
     for k in range(int(min(env.episode_s, args.gif_seconds) / env.dt)):
         obs, *_ , info = env.step(pol(obs, env))
-        if k % 2 == 1:
+        if k < 150 or k % 2 == 1:
             frames.append(env.render(px=args.px))
         if bool(info["env_done"][0]):
             break
@@ -211,10 +211,15 @@ def write_report(out, args, spec, cfg, ppo, results, stages, train_s, total_s, e
     for g, items in groups.items():
         if g:
             L += [f"**{g}**", ""]
-        L += ["| đối tượng | thành công | va chạm | hết giờ | thời gian thành công (s) |", "|---|---|---|---|---|"]
+        L += ["| đối tượng | thành công | va chạm | hết giờ | thời gian (s) | sai số tâm (m) | action rate | att rate (°/s) | yaw rate (°/s) | góc nghiêng (°) |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
         for label, v in items:
             a0 = v["agent0"]
-            L.append(f"| {label} | {fmt(a0['success'], True)} | {fmt(a0['collision'], True)} | {fmt(a0['timeout'], True)} | {fmt(a0['mean_time_success_s'])} |")
+            L.append(
+                f"| {label} | {fmt(a0['success'], True)} | {fmt(a0['collision'], True)} | {fmt(a0['timeout'], True)} | "
+                f"{fmt(a0['mean_time_success_s'])} | {fmt(a0.get('mean_touch_dist_m'))} | {fmt(a0.get('mean_action_rate'))} | "
+                f"{fmt(a0.get('mean_att_rate_deg_s'))} | {fmt(a0.get('mean_yaw_rate_deg_s'))} | {fmt(a0.get('mean_tilt_deg'))} |"
+            )
         L.append("")
     L += ["## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)", ""]
     for tag, label, n, oc in stages:

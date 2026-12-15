@@ -49,7 +49,12 @@ class Cfg:
     tilt_max: float = 0.61        # rad (35 deg) -> a_h_max = g*tan(tilt_max)
     yaw_rate_max: float = 2.0      # rad/s
     k_vel: float = 4.0             # 1/s, inner velocity loop gain (tau = 0.25 s)
+    k_vel_i: float = 0.0           # 1/s^2, optional integral gain for steady-wind rejection (0 = pure P)
+    vel_int_max: float = 2.5       # m/s, anti-windup clamp on velocity integral
     k_alt: float = 1.5             # 1/s, terrain-following altitude gain
+    tau_att: float = 0.0           # s, first-order attitude lag on pitch/roll (0 = instantaneous)
+    tau_cmd: float = 0.0           # s, first-order command low-pass filter (0 = direct step commands)
+    action_slew: float = 0.0       # max per-step change per action channel in UAVEnv.step (0 = unlimited)
     cruise_agl: tuple = (3.0, 6.0) # m, per-drone AGL, drawn at reset (below canopy)
     min_clear: float = 0.5         # m, terrain clearance counted as a crash
     # ---- wind

@@ -159,3 +159,28 @@ def test_tilt_matches_acceleration():
     a_expect = BASE.k_vel * 1.6
     assert s["pitch"][0, 0].item() == pytest.approx(math.atan(a_expect / G), rel=1e-3)
     assert s["roll"][0, 0].abs().item() < 1e-6
+
+
+def test_attitude_lag_smooths_step_response():
+    cfg = replace(BASE, tau_att=0.10)
+    sim = Sim(cfg); sim.yaw.zero_()
+    s1 = sim.step(torch.tensor([0.2, 0, 0]).expand(2, 1, 3).contiguous())
+    a_expect = cfg.k_vel * 1.6
+    p_inst = math.atan(a_expect / G)
+    alpha = 1.0 - math.exp(-cfg.dt / cfg.tau_att)
+    assert s1["pitch"][0, 0].item() == pytest.approx(alpha * p_inst, rel=1e-3)
+    assert s1["pitch"][0, 0].item() < 0.5 * p_inst
+
+
+def test_command_filter_and_integral_wind_rejection():
+    cfg_f = replace(BASE, tau_cmd=0.08)
+    s_raw = Sim(BASE); s_raw.yaw.zero_()
+    s_flt = Sim(cfg_f); s_flt.yaw.zero_()
+    a = torch.tensor([0.2, 0, 0]).expand(2, 1, 3).contiguous()   # unsaturated: linear comparison
+    s_raw.step(a); s_flt.step(a)
+    beta = 1.0 - math.exp(-cfg_f.dt / cfg_f.tau_cmd)
+    assert s_flt.vel[0, 0, 0].item() == pytest.approx(beta * s_raw.vel[0, 0, 0].item(), rel=1e-3)
+
+    cfg_w = replace(BASE, k_drag=0.3, k_vel_i=1.0, canopy_shelter=1.0, cruise_agl=(10, 10), wind_ref_h=10.0, wind_speed=(4, 4))
+    sim_w, _ = run(cfg_w, [0, 0, 0], 20.0)
+    assert sim_w.vel[0, 0, :2].norm().item() < 0.02

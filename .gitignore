@@ -1,4 +1,6 @@
 outputs/
+land_p2/
+*.tar.gz
 __pycache__/
 *.pyc
 .pytest_cache/

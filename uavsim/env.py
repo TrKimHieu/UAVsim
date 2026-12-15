@@ -55,6 +55,9 @@ class UAVEnv:
         self.active = torch.ones(E, D, dtype=torch.bool, device=dev)
         self.steps = torch.zeros(E, dtype=torch.long, device=dev)
         self._coll = torch.zeros(E, D, dtype=torch.bool, device=dev)
+        self.last_action = torch.zeros(E, D, self.base_action_dim, device=dev)
+        self.prev_action = torch.zeros(E, D, self.base_action_dim, device=dev)
+        self.raw_action = torch.zeros(E, D, self.base_action_dim, device=dev)
         self.outcomes = dict(episodes=0, success=0, collision=0, truncated=0, time_s=0.0, cause=dict(trunk=0, crown=0, uav=0, ground=0))
         self._spec = self._make_spec()
         self.trail = None                       # set to [] to record positions each step (the visualiser draws them)
@@ -159,6 +162,9 @@ class UAVEnv:
         self.active = torch.where(m[:, None], torch.ones_like(self.active), self.active)
         self.steps = torch.where(m, torch.zeros_like(self.steps), self.steps)
         self._coll = self._coll & ~m[:, None]
+        self.last_action = torch.where(m[:, None, None], torch.zeros_like(self.last_action), self.last_action)
+        self.prev_action = torch.where(m[:, None, None], torch.zeros_like(self.prev_action), self.prev_action)
+        self.raw_action = torch.where(m[:, None, None], torch.zeros_like(self.raw_action), self.raw_action)
         self._trail_from = torch.where(m, torch.full_like(self._trail_from, len(self.trail or [])), self._trail_from)
         self.task.reset(m)
         self.sens.update(force=True)
@@ -177,7 +183,12 @@ class UAVEnv:
             action = action[..., :self.base_action_dim]
         if self.action_gain is not None:                                                  # e.g. a slower evader (PursuitTask)
             action = action * self.action_gain[None, :, None]
-        act = torch.where(self.active[..., None], action, torch.zeros_like(action))      # finished agents hover
+        act = torch.where(self.active[..., None], action, torch.zeros_like(action)).clamp(-1.0, 1.0)      # finished agents hover
+        self.raw_action = act
+        self.prev_action = self.last_action.clone()
+        if c.action_slew > 0.0:
+            act = self.last_action + (act - self.last_action).clamp(-c.action_slew, c.action_slew)
+        self.last_action = act
         st = sim.step(act, repeat=self.repeat)
         if self.trail is not None:
             if len(self.trail) >= 20000:                                             # bounded memory: old trails are dropped

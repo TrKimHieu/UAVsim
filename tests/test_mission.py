@@ -88,3 +88,53 @@ def test_land_task_demands_its_environment():
         UAVEnv(LAND_CFG, LandTask(), sensors=("lidar2d",), altitude_control=True, crash_on_ground=False)
     with pytest.raises(ValueError, match="crash_on_ground"):
         UAVEnv(LAND_CFG, LandTask(), sensors=("pad",), altitude_control=True)
+
+
+def test_land_task_exposes_pad_close_and_prev_action():
+    env = land_env()
+    obs, _ = env.reset(seed=0)
+    assert obs["pad_close"].shape == (8, 1, 3) and obs["prev_action"].shape == (8, 1, 4)
+    assert obs["motion_hist"].shape == (8, 1, 20)
+    assert torch.allclose(obs["prev_action"], torch.zeros_like(obs["prev_action"]))
+    assert torch.allclose(obs["motion_hist"], torch.zeros_like(obs["motion_hist"]))
+    a = torch.tensor([0.3, -0.2, 0.1, -0.1]).expand(8, 1, 4).contiguous()
+    obs2, *_ = env.step(a)
+    assert torch.allclose(obs2["prev_action"], a)
+    assert (obs2["pad_close"].abs() <= 1.0).all()
+    obs3, *_ = env.step(a)
+    assert obs3["motion_hist"][:, :, 6:10].allclose(a)
+
+
+def test_ppo_squashed_gaussian_and_running_norm_roundtrip(tmp_path):
+    from uavsim.rl import PPO
+    env = land_env()
+    ppo = PPO(env, {"agent": [0]}, ["proprio", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist"], horizon=8)
+    log = ppo.train(iterations=2)
+    assert len(log) == 2 and all(np.isfinite(v) for k, v in log[-1].items() if isinstance(v, (int, float)))
+    ckpt = tmp_path / "p.pt"
+    ppo.save(str(ckpt))
+    obs, _ = env.reset(seed=1)
+    a1 = ppo.policy(deterministic=True)(obs)
+    ppo2 = PPO(env, {"agent": [0]}, ["proprio", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist"], horizon=8)
+    ppo2.load(str(ckpt))
+    a2 = ppo2.policy(deterministic=True)(obs)
+    assert torch.allclose(a1, a2, atol=1e-6) and (a1.abs() <= 1.0).all()
+
+
+def test_lidar3d_obstacles_only_drops_flat_ground_and_action_slew_clamps():
+    sim = Sim(FLAT, tree_world(FLAT, x=10.0, r=0.5, h=30.0, cb=40.0))
+    sim.pos[0, 0] = torch.tensor([0.0, 20.0, 2.0]); sim.yaw[0, 0] = 0.0
+    sc_all = SensorCfg(lidar3d_az=8, lidar3d_el=(-30.0, 0.0, 2), lidar3d_range=(0.15, 16.0), lidar_dropout=0.0, lidar3d_obstacles_only=False)
+    sc_obs = replace(sc_all, lidar3d_obstacles_only=True)
+    s_all, s_obs = Sensors(sim, sc_all, names=("lidar3d",)), Sensors(sim, sc_obs, names=("lidar3d",))
+    s_all.update(force=True); s_obs.update(force=True)
+    assert (s_all.out["lidar3d_kind"] == 1).any()
+    assert not (s_obs.out["lidar3d_kind"] == 1).any()
+
+    cfg = replace(LAND_CFG, action_slew=0.25)
+    env = UAVEnv(cfg, LandTask(), sensors=("pad",), altitude_control=True, crash_on_ground=False)
+    env.reset(seed=0)
+    obs, *_ = env.step(torch.ones(8, 1, 4))
+    assert torch.allclose(obs["prev_action"], torch.full((8, 1, 4), 0.25))
+    env.task.set_progress(0.85)
+    assert env.task._smooth_s == pytest.approx(1.0)

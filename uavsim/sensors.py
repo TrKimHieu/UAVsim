@@ -55,6 +55,7 @@ class SensorCfg:
     lidar3d_az: int = 120                       # coarse by default: cost is rays x trees
     lidar3d_el: tuple = (-7.0, 52.0, 12)        # deg from, to, rings (Mid-360-like vertical window)
     lidar3d_range: tuple = (0.1, 40.0)
+    lidar3d_obstacles_only: bool = False        # True: drop terrain/ground returns (kind==1), keeping only trunks & crowns
     lidar_sigma: float = 0.02
     lidar_dropout: float = 0.01
     tof_hz: float = 15.0
@@ -265,8 +266,12 @@ class Sensors:
 
     def _lidar3d(self, ts, hz):
         c = self.c
-        self.out["lidar3d"], self.out["lidar3d_kind"] = self._cast("lidar3d", self.dirs["lidar3d"], c.lidar3d_range,
-                                                                    lambda r: c.lidar_sigma, c.lidar_dropout)
+        rng, kind = self._cast("lidar3d", self.dirs["lidar3d"], c.lidar3d_range, lambda r: c.lidar_sigma, c.lidar_dropout)
+        if c.lidar3d_obstacles_only:
+            is_obs = kind > 1                                                         # 2=trunk, 3=crown; drop 1=terrain
+            rng = torch.where(is_obs, rng, torch.full_like(rng, float("nan")))
+            kind = torch.where(is_obs, kind, torch.zeros_like(kind))
+        self.out["lidar3d"], self.out["lidar3d_kind"] = rng, kind
 
     def _tof(self, ts, hz):
         c = self.c
