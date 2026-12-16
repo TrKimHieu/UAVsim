@@ -19,13 +19,13 @@ SENSORS = replace(
     lidar2d_n=24,
     lidar2d_range=(0.15, 16.0),
     lidar3d_az=24,
-    lidar3d_el=(-12.0, 12.0, 3),
+    lidar3d_el=(-16.0, 12.0, 3),
     lidar3d_range=(0.15, 16.0),
     lidar3d_obstacles_only=True,
     lidar_dropout=0.0,
     ray_trees=64,
     ray_step=4.0,
-)   # 3-ring ground-filtered 3D lidar (24x3=72 rays, -12/0/+12 deg, 16 m): 15 deg azimuth for trunks + +12 deg for crowns without ground wall
+)   # 3-ring ground-filtered 3D lidar (24x3=72 rays, -16/-2/+12 deg, 16 m): 15 deg azimuth for trunks, -16 deg descent, +12 deg crowns
 
 
 @dataclass
@@ -49,7 +49,7 @@ def _specs():
             ["proprio", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
             {"agent": [0]},
             dict(sensors=("pad", "lidar3d"), sensor_cfg=SENSORS, altitude_control=True, crash_on_ground=False),
-            dict(collision="slide", tau_att=0.22, tau_cmd=0.11, k_vel_i=1.0, action_slew=0.14, yaw_rate_max=0.55),
+            dict(collision="slide", tau_att=0.18, tau_cmd=0.08, k_vel_i=1.0, action_slew=0.20, yaw_rate_max=0.75),
             lambda: LandTask(LandCfg()), 40.0,
         ),
     }
@@ -71,8 +71,10 @@ def evaluate(env, policy, batches=2, max_steps=None):
     """Run `batches` full episodes on every env (auto_reset=False env) and collect per-agent outcomes + task-specific timings."""
     assert not env.auto_reset
     E, D, dt = env.cfg.n_env, env.cfg.n_uav, env.dt
-    rec = dict(success=[], collided=[], t_end=[], t_found=[], t_reach=[], covered=[], truncated=[], overlap=[], links=[],
-               touch_dist=[], act_rate=[], att_rate=[], yaw_rate=[], tilt=[])
+    rec = dict(success=[], collided=[], hit_trunk=[], hit_crown=[], bad_touch=[], t_end=[], t_found=[], t_reach=[], covered=[],
+               truncated=[], overlap=[], links=[], touch_dist=[], touch_vh=[], touch_vz=[],
+               act_rate=[], att_rate=[], yaw_rate=[], tilt=[],
+               term_act_rate=[], term_att_rate=[], term_yaw_rate=[])
     rad2deg = 180.0 / np.pi
     for _ in range(batches):
         obs, _ = env.reset()
@@ -82,30 +84,58 @@ def evaluate(env, policy, batches=2, max_steps=None):
         yaw_sum = torch.zeros(E, D, device=env.cfg.device)
         tilt_sum = torch.zeros(E, D, device=env.cfg.device)
         n_live = torch.zeros(E, D, device=env.cfg.device)
+        tar_sum = torch.zeros(E, D, device=env.cfg.device)
+        tatt_sum = torch.zeros(E, D, device=env.cfg.device)
+        tyaw_sum = torch.zeros(E, D, device=env.cfg.device)
+        n_term = torch.zeros(E, D, device=env.cfg.device)
+        n_term_da = torch.zeros(E, D, device=env.cfg.device)
         for k in range(max_steps or int(env.episode_s / dt) + 2):
             was = env.active.clone()
             obs, r, term, trunc, info = env.step(policy(obs, env))
             wf = was.float()
+            da = (env.last_action - env.prev_action).norm(dim=-1)
+            att_d = env.sim.rates[..., :2].norm(dim=-1) * rad2deg
+            yaw_d = env.sim.rates[..., 2].abs() * rad2deg
             if k > 0:
-                ar_sum = ar_sum + (env.last_action - env.prev_action).norm(dim=-1) * wf
-            att_sum = att_sum + env.sim.rates[..., :2].norm(dim=-1) * rad2deg * wf
-            yaw_sum = yaw_sum + env.sim.rates[..., 2].abs() * rad2deg * wf
+                ar_sum = ar_sum + da * wf
+            att_sum = att_sum + att_d * wf
+            yaw_sum = yaw_sum + yaw_d * wf
             tilt_sum = tilt_sum + torch.hypot(env.sim.pitch, env.sim.roll) * rad2deg * wf
             n_live = n_live + wf
+            agl_now = getattr(env.task, "agl", None)
+            if agl_now is not None:
+                tz = (was & (agl_now < 3.5)).float()
+                if k > 0:
+                    tar_sum = tar_sum + da * tz
+                    n_term_da = n_term_da + tz
+                tatt_sum = tatt_sum + att_d * tz
+                tyaw_sum = tyaw_sum + yaw_d * tz
+                n_term = n_term + tz
             t_end = torch.where(was & ~env.active & torch.isnan(t_end), torch.full_like(t_end, (k + 1) * dt), t_end)
             if bool(info["env_done"].all()):
                 break
         succ = env.task.success()
         rec["success"].append((succ if succ is not None else torch.zeros(E, D, dtype=torch.bool, device=t_end.device)).cpu())
         rec["collided"].append(env._coll.cpu()); rec["truncated"].append(env.active.cpu())
+        ct = getattr(env, "_coll_trunk", None)
+        cc = getattr(env, "_coll_crown", None)
+        bt = getattr(env.task, "_bad_touch", None)
+        rec["hit_trunk"].append(ct.cpu() if ct is not None else torch.zeros(E, D, dtype=torch.bool))
+        rec["hit_crown"].append(cc.cpu() if cc is not None else torch.zeros(E, D, dtype=torch.bool))
+        rec["bad_touch"].append(bt.cpu() if bt is not None else torch.zeros(E, D, dtype=torch.bool))
         rec["t_end"].append(t_end.cpu())
-        td = getattr(env.task, "touch_dist", None)
-        rec["touch_dist"].append(td.cpu() if td is not None else torch.full((E, D), float("nan")))
+        for rk, attr in (("touch_dist", "touch_dist"), ("touch_vh", "touch_vh"), ("touch_vz", "touch_vz")):
+            tv = getattr(env.task, attr, None)
+            rec[rk].append(tv.cpu() if tv is not None else torch.full((E, D), float("nan")))
         denom = n_live.clamp(min=1.0)
         rec["act_rate"].append((ar_sum / (n_live - 1.0).clamp(min=1.0)).cpu())
         rec["att_rate"].append((att_sum / denom).cpu())
         rec["yaw_rate"].append((yaw_sum / denom).cpu())
         rec["tilt"].append((tilt_sum / denom).cpu())
+        nan_ed = torch.full((E, D), float("nan"), device=env.cfg.device)
+        rec["term_act_rate"].append(torch.where(n_term_da > 0, tar_sum / n_term_da.clamp(min=1.0), nan_ed).cpu())
+        rec["term_att_rate"].append(torch.where(n_term > 0, tatt_sum / n_term.clamp(min=1.0), nan_ed).cpu())
+        rec["term_yaw_rate"].append(torch.where(n_term > 0, tyaw_sum / n_term.clamp(min=1.0), nan_ed).cpu())
         for name, key in (("t_found", "found_step"), ("t_reach", "reach_step")):
             v = getattr(env.task, key, None)
             rec[name].append((torch.where(v >= 0, v.float() * dt, torch.full_like(v.float(), float("nan"))).cpu()) if v is not None else torch.full((E, D), float("nan")))
@@ -121,12 +151,20 @@ def evaluate(env, policy, batches=2, max_steps=None):
         ok_m = cat["success"][:, d]
         out[f"agent{d}"] = dict(success=float(ok_m.float().mean()), collision=float(cat["collided"][:, d].float().mean()),
                                 timeout=float(cat["truncated"][:, d].float().mean()),
+                                hit_trunk=float(cat["hit_trunk"][:, d].float().mean()),
+                                hit_crown=float(cat["hit_crown"][:, d].float().mean()),
+                                bad_touchdown=float(cat["bad_touch"][:, d].float().mean()),
                                 mean_time_success_s=_nanmean(cat["t_end"][:, d][ok_m]),
                                 mean_touch_dist_m=_nanmean(cat["touch_dist"][:, d][ok_m]),
+                                mean_touch_vh_m_s=_nanmean(cat["touch_vh"][:, d][ok_m]),
+                                mean_touch_vz_m_s=_nanmean(cat["touch_vz"][:, d][ok_m]),
                                 mean_action_rate=_nanmean(cat["act_rate"][:, d]),
                                 mean_att_rate_deg_s=_nanmean(cat["att_rate"][:, d]),
                                 mean_yaw_rate_deg_s=_nanmean(cat["yaw_rate"][:, d]),
-                                mean_tilt_deg=_nanmean(cat["tilt"][:, d]))
+                                mean_tilt_deg=_nanmean(cat["tilt"][:, d]),
+                                term_action_rate=_nanmean(cat["term_act_rate"][:, d]),
+                                term_att_rate_deg_s=_nanmean(cat["term_att_rate"][:, d]),
+                                term_yaw_rate_deg_s=_nanmean(cat["term_yaw_rate"][:, d]))
     out["team_success_any"] = float(cat["success"].any(-1).float().mean())
     out["team_success_all"] = float(cat["success"].all(-1).float().mean())
     tf = torch.where(torch.isnan(cat["t_found"]), torch.full_like(cat["t_found"], float("inf")), cat["t_found"]).min(-1).values    # first finder per episode

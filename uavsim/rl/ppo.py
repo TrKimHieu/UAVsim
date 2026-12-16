@@ -14,8 +14,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-HP = dict(gamma=0.99, lam=0.95, lr=3e-4, lr_final=0.05, lr_schedule="cosine", epochs=4, minibatches=4, clip=0.2, ent=0.0, vf=0.5, max_grad=0.5,
-          horizon=64, hidden=(256, 256), init_log_std=-0.5, min_log_std=-3.0, max_log_std=-0.35, end_max_log_std=-2.3, std_anneal=True,
+HP = dict(gamma=0.99, lam=0.95, lr=3e-4, lr_final=0.08, lr_schedule="cosine", epochs=4, minibatches=4, clip=0.2, ent=0.0, vf=0.5, max_grad=0.5,
+          horizon=64, hidden=(256, 256), init_log_std=-0.5, min_log_std=-2.8, max_log_std=-0.35, end_max_log_std=-1.95, std_anneal=True,
+          std_anneal_start=0.45, lidar_prox_scale=3.5, caps_t=0.15, caps_s=0.10, caps_eps=0.05,
           squash=True, norm_obs=True, norm_rew=True, clip_v=True, target_kl=0.03)
 
 
@@ -96,6 +97,10 @@ class ActorCritic(nn.Module):
         ent = (log_std + 0.5 + 0.5 * math.log(2 * math.pi)).sum().expand_as(lp)
         return lp, ent
 
+    def det_action(self, x):
+        mean, _, _ = self._dist_params(x)
+        return torch.tanh(mean) if self.squash else mean.clamp(-1.0, 1.0)
+
     @torch.no_grad()
     def act(self, x, deterministic=False):
         mean, _, std = self._dist_params(x)
@@ -106,23 +111,40 @@ class ActorCritic(nn.Module):
 
 class Encoder:
     """obs dict -> flat float tensor (E, D, F). Each key is scaled to about [-1, 1] by its spec bounds, or by `scale[key]` (divisors,
-    centred on 0) where the bounds are too loose to be informative (proprio)."""
+    centred on 0) where the bounds are too loose to be informative (proprio). Lidar range keys can optionally use nonlinear proximity
+    encoding `prox(r) = (exp(-r / s) - exp(-hi / s)) / (1 - exp(-hi / s))` to amplify near-obstacle resolution."""
 
-    def __init__(self, spec, keys, scale=None, device="cpu"):
+    def __init__(self, spec, keys, scale=None, device="cpu", lidar_prox_scale=0.0):
         self.keys, self.parts, self.dim = list(keys), [], 0
+        self.spec, self.scale, self.device = spec, scale, device
+        self.lidar_prox_scale = float(lidar_prox_scale or 0.0)
         for k in keys:
             sp = spec[k]
             n = int(np.prod(sp["shape"]))
-            if scale and k in scale:
+            if self.lidar_prox_scale > 0.0 and k in ("lidar2d", "lidar3d"):
+                hi = float(np.max(sp["high"]))
+                base = math.exp(-hi / self.lidar_prox_scale)
+                self.parts.append((k, "prox", self.lidar_prox_scale, base, 1.0 - base))
+            elif scale and k in scale:
                 mid, half = np.zeros(n), np.broadcast_to(np.asarray(scale[k], float), (n,))
+                self.parts.append((k, "lin", torch.tensor(mid, dtype=torch.float32, device=device), torch.tensor(half, dtype=torch.float32, device=device)))
             else:
                 lo, hi = (np.broadcast_to(np.asarray(sp[b], float), sp["shape"]).reshape(-1) for b in ("low", "high"))
                 mid, half = (lo + hi) / 2, np.maximum((hi - lo) / 2, 1e-6)
-            self.parts.append((k, torch.tensor(mid, dtype=torch.float32, device=device), torch.tensor(half, dtype=torch.float32, device=device)))
+                self.parts.append((k, "lin", torch.tensor(mid, dtype=torch.float32, device=device), torch.tensor(half, dtype=torch.float32, device=device)))
             self.dim += n
 
     def __call__(self, obs):
-        return torch.cat([((obs[k].float().flatten(2) - mid) / half).clamp(-3, 3) for k, mid, half in self.parts], -1)
+        chunks = []
+        for p in self.parts:
+            x = obs[p[0]].float().flatten(2)
+            if p[1] == "prox":
+                _, _, sc, base, span = p
+                chunks.append(((torch.exp(-x.clamp(min=0.0) / sc) - base) / max(span, 1e-6)).clamp(0.0, 1.0))
+            else:
+                _, _, mid, half = p
+                chunks.append(((x - mid) / half).clamp(-3, 3))
+        return torch.cat(chunks, -1)
 
 
 class PPO:
@@ -130,7 +152,7 @@ class PPO:
         assert env.auto_reset, "PPO needs UAVEnv(auto_reset=True)"
         self.env, self.hp = env, {**HP, **hp}
         self.dev = env.cfg.device
-        self.enc = Encoder(env.obs_spec(), keys, scale, self.dev)
+        self.enc = Encoder(env.obs_spec(), keys, scale, self.dev, lidar_prox_scale=self.hp.get("lidar_prox_scale", 0.0))
         self.groups = {n: torch.tensor(i, device=self.dev, dtype=torch.long) for n, i in groups.items()}
         self.nets = {
             n: ActorCritic(
@@ -174,13 +196,15 @@ class PPO:
     # ---------------------------------------------------------------- rollout
     def collect(self):
         env, T, hp = self.env, self.hp["horizon"], self.hp
-        buf = {n: {k: [] for k in ("x", "a", "lp", "v", "r", "raw_r", "live", "term", "vfin")} for n in self.groups}
+        buf = {n: {k: [] for k in ("x", "a", "lp", "v", "r", "raw_r", "live", "term", "vfin", "sw")} for n in self.groups}
         done_env_l = []
         before = {k: v for k, v in env.outcomes.items() if k != "cause"}
+        sw_fn = getattr(env.task, "smooth_weight", None)
         for _ in range(T):
             x = self.enc(self.obs)
             act, extra = self.act(x, deterministic=False, update_norm=True)
             live = env.active.clone()
+            sw_all = sw_fn() if sw_fn is not None else torch.ones_like(live, dtype=torch.float32)
             self.obs, r, term, trunc, info = env.step(act)
             done = info["env_done"]
             if done.any():
@@ -200,19 +224,24 @@ class PPO:
                     rn = rn_raw
                 b["x"].append(extra[n][0]); b["a"].append(extra[n][1]); b["lp"].append(extra[n][2]); b["v"].append(extra[n][3])
                 b["r"].append(rn); b["raw_r"].append(rn_raw); b["live"].append(live[:, idx]); b["term"].append(term[:, idx])
+                b["sw"].append(sw_all[:, idx])
                 b["vfin"].append(vf[n] * done[:, None] if done.any() else torch.zeros_like(rn))
             done_env_l.append(done)
         self.steps += T * env.cfg.n_env * env.cfg.n_uav
-        last_v = self._values(self.enc(self.obs))
+        last_x_raw = self.enc(self.obs)
+        last_v = self._values(last_x_raw)
         done_env = torch.stack(done_env_l)                                                   # (T, E)
         out = {}
-        for n in self.groups:
+        for n, idx in self.groups.items():
             b = {k: torch.stack(v) for k, v in buf[n].items()}                              # (T, E, nA, ...)
+            last_xn = self._norm_x(last_x_raw[:, idx], n, update=False)
+            b["x_next"] = torch.cat([b["x"][1:], last_xn[None]], 0)
             nxt = torch.cat([b["v"][1:], last_v[n][None]], 0)
             boot = torch.where(done_env[..., None], b["vfin"], nxt)
             notterm = (~b["term"]).float()
             delta = b["r"] + hp["gamma"] * boot * notterm - b["v"]
             cont = notterm * (~done_env)[..., None].float()
+            b["cont"] = cont
             adv, g = torch.zeros_like(delta), torch.zeros_like(delta[0])
             for t in reversed(range(T)):
                 g = delta[t] + hp["gamma"] * hp["lam"] * cont[t] * g
@@ -228,32 +257,45 @@ class PPO:
         hp, stats = self.hp, {}
         for n, b in data.items():
             m = b["live"].reshape(-1)
-            flat = {k: b[k].reshape(-1, *b[k].shape[3:])[m] for k in ("x", "a", "lp", "adv", "ret", "v")}
+            flat = {k: b[k].reshape(-1, *b[k].shape[3:])[m] for k in ("x", "x_next", "a", "lp", "adv", "ret", "v", "cont", "sw")}
             if m.sum() < 16:
                 continue
             adv = flat["adv"]
             flat["adv"] = (adv - adv.mean()) / (adv.std() + 1e-8)
             N, mb = flat["x"].shape[0], max(1, flat["x"].shape[0] // hp["minibatches"])
             net, opt = self.nets[n], self.opts[n]
+            caps_t, caps_s, caps_eps = float(hp.get("caps_t", 0.0)), float(hp.get("caps_s", 0.0)), float(hp.get("caps_eps", 0.05))
             pl = vl = kl = cf = en = 0.0; k = 0
             for _ in range(hp["epochs"]):
                 perm = torch.randperm(N, device=self.dev)
                 ep_kl = 0.0; ep_k = 0
                 for s in range(0, N, mb):
                     i = perm[s:s + mb]
-                    lp, ent = net.logp(flat["x"][i], flat["a"][i])
+                    xi = flat["x"][i]
+                    lp, ent = net.logp(xi, flat["a"][i])
                     log_r = lp - flat["lp"][i]
                     ratio = log_r.exp()
                     a = flat["adv"][i]
                     pg = -torch.min(ratio * a, ratio.clamp(1 - hp["clip"], 1 + hp["clip"]) * a).mean()
-                    v = net.value(flat["x"][i])
+                    v = net.value(xi)
                     if hp["clip_v"]:
                         v_old = flat["v"][i]
                         v_clip = v_old + (v - v_old).clamp(-hp["clip"], hp["clip"])
                         vloss = 0.5 * torch.max((v - flat["ret"][i]) ** 2, (v_clip - flat["ret"][i]) ** 2).mean()
                     else:
                         vloss = 0.5 * ((v - flat["ret"][i]) ** 2).mean()
-                    loss = pg + hp["vf"] * vloss - hp["ent"] * ent.mean()
+                    caps_loss = 0.0
+                    if caps_t > 0.0 or caps_s > 0.0:
+                        mu = net.det_action(xi)
+                        swi = flat["sw"][i]
+                        if caps_t > 0.0:
+                            ci = flat["cont"][i]
+                            mu_nxt = net.det_action(flat["x_next"][i])
+                            caps_loss = caps_loss + caps_t * (((mu_nxt - mu).pow(2).sum(-1) * ci * swi).sum() / ci.sum().clamp(min=1.0))
+                        if caps_s > 0.0:
+                            mu_bar = net.det_action(xi + caps_eps * torch.randn_like(xi))
+                            caps_loss = caps_loss + caps_s * ((mu_bar - mu).pow(2).sum(-1) * swi).mean()
+                    loss = pg + hp["vf"] * vloss - hp["ent"] * ent.mean() + caps_loss
                     opt.zero_grad(set_to_none=True); loss.backward()
                     nn.utils.clip_grad_norm_(net.parameters(), hp["max_grad"]); opt.step()
                     with torch.no_grad():
@@ -285,7 +327,9 @@ class PPO:
             else:
                 lr = hp["lr"] * (1 - frac * (1 - hp["lr_final"]))
             if hp.get("std_anneal", False):
-                cur_max = hp["max_log_std"] + frac * (hp["end_max_log_std"] - hp["max_log_std"])
+                st0 = float(hp.get("std_anneal_start", 0.0))
+                sf = max(0.0, min(1.0, (frac - st0) / max(1.0 - st0, 1e-6)))
+                cur_max = hp["max_log_std"] + 0.5 * (1.0 - math.cos(math.pi * sf)) * (hp["end_max_log_std"] - hp["max_log_std"])
                 for m in self.nets.values():
                     m.max_log_std = float(cur_max)
             if hasattr(self.env.task, "set_progress"):
@@ -332,6 +376,11 @@ class PPO:
             for n, r in self.rew_norm.items():
                 if n in s["rew_norm"]:
                     r.load_state_dict(s["rew_norm"][n], self.dev)
+        if "hp" in s:
+            saved_prox = float(s["hp"].get("lidar_prox_scale", 0.0))
+            if saved_prox != self.enc.lidar_prox_scale:
+                self.enc = Encoder(self.enc.spec, self.enc.keys, self.enc.scale, self.dev, lidar_prox_scale=saved_prox)
+                self.hp["lidar_prox_scale"] = saved_prox
         self.iteration, self.steps = s["iteration"], s["steps"]
 
     @torch.no_grad()

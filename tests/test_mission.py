@@ -138,3 +138,39 @@ def test_lidar3d_obstacles_only_drops_flat_ground_and_action_slew_clamps():
     assert torch.allclose(obs["prev_action"], torch.full((8, 1, 4), 0.25))
     env.task.set_progress(0.85)
     assert env.task._smooth_s == pytest.approx(1.0)
+
+
+def test_lidar_proximity_encoding_and_non_saturating_tree_barrier():
+    from uavsim.rl.ppo import Encoder
+    sc = SensorCfg(lidar3d_az=8, lidar3d_el=(-16.0, 12.0, 3), lidar3d_range=(0.15, 16.0), lidar3d_obstacles_only=True)
+    env = UAVEnv(LAND_CFG, LandTask(), sensors=("pad", "lidar3d"), sensor_cfg=sc, altitude_control=True, crash_on_ground=False)
+    enc = Encoder(env.obs_spec(), ["lidar3d"], lidar_prox_scale=3.5)
+    n = 8 * 3
+    mk = lambda r: {"lidar3d": torch.full((1, 1, n), r)}
+    p_far, p_mid, p_close, p_max = enc(mk(12.0)).mean().item(), enc(mk(4.0)).mean().item(), enc(mk(1.0)).mean().item(), enc(mk(16.0)).mean().item()
+    assert p_max == pytest.approx(0.0, abs=1e-6)
+    assert 0.0 < p_far < p_mid < p_close < 1.0
+    assert (p_close - p_mid) > (p_mid - p_far)                               # much higher sensitivity near obstacles
+
+    # Non-saturating barrier: moving from 0.6 m to 0.35 m from a trunk must still strongly increase penalty
+    obs, _ = env.reset(seed=0)
+    env.step(torch.zeros(8, 1, 4))
+    env.task._trunk_c.fill_(0.60); env.task._crown_c.fill_(2.0); env.task.prev3 = env.task.dist3.clone()
+    r_060 = env.task.reward().mean().item()
+    env.task._trunk_c.fill_(0.35); env.task.prev3 = env.task.dist3.clone()
+    r_035 = env.task.reward().mean().item()
+    assert r_035 < r_060 - 0.1
+
+
+def test_evaluate_reports_failure_breakdown_and_terminal_metrics():
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    from missions import evaluate
+    env = land_env(auto_reset=False)
+    res = evaluate(env, scripted_lander, batches=1, max_steps=120)
+    a0 = res["agent0"]
+    for k in ("success", "collision", "timeout", "hit_trunk", "hit_crown", "bad_touchdown",
+              "mean_touch_dist_m", "mean_touch_vh_m_s", "mean_touch_vz_m_s",
+              "term_action_rate", "term_att_rate_deg_s", "term_yaw_rate_deg_s"):
+        assert k in a0, k
+    assert a0["success"] > 0.5 and a0["mean_touch_vz_m_s"] is not None and a0["term_att_rate_deg_s"] is not None

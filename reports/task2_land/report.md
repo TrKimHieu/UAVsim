@@ -1,6 +1,6 @@
 # Báo cáo: Hạ cánh xuống bãi đáp trong tầm nhìn
 
-*Tạo tự động bởi `experiments/run.py --task land` ngày 2026-12-16 07:05. Mọi số liệu dưới đây lấy từ lần chạy này (`eval.json`, `train_log.csv`).*
+*Tạo tự động bởi `experiments/run.py --task land` ngày 2026-12-16 15:58. Mọi số liệu dưới đây lấy từ lần chạy này (`eval.json`, `train_log.csv`).*
 
 ## 1. Nhiệm vụ
 
@@ -18,14 +18,14 @@ obs: pad_est (3) = last detected pad position in the body frame / pad_range, pad
 - Cảm biến: pad, lidar3d; hành động 4 chiều (tiến, trái, yaw, lên/xuống).
 - Quan sát đưa vào mạng: proprio, pad_est, pad_close, pad_known, prev_action, motion_hist, lidar3d (110 số).
 - Mạng: MLP [256, 256] tanh, một mạng actor-critic cho mỗi nhóm {agent: agent [0]}.
-- PPO: gamma 0.99, lambda 0.95, lr 0.0003 (giảm tuyến tính tới 0.05x), clip 0.2, 4 epoch × 4 minibatch, horizon 64, 256 env song song.
-- Phần cứng: Tesla T4, torch 2.14.1+cu130. Huấn luyện 50.2 phút = 3.87 triệu agent-bước (236 lần cập nhật), cả quy trình 56.5 phút.
+- PPO: gamma 0.99, lambda 0.95, lr 0.0003 (giảm tuyến tính tới 0.08x), clip 0.2, 4 epoch × 4 minibatch, horizon 64, 256 env song song.
+- Phần cứng: Tesla T4, torch 2.14.1+cu130. Huấn luyện 50.2 phút = 3.82 triệu agent-bước (233 lần cập nhật), cả quy trình 56.5 phút.
 
 ## 3. Huấn luyện
 
 ![đường cong huấn luyện](curves.png)
 
-Trung bình 23 lần cập nhật cuối (episode kết thúc trong lúc huấn luyện, hành động ngẫu nhiên có nhiễu): thành công 92.6%, va chạm 6.5%, hết giờ 0.3%.
+Trung bình 23 lần cập nhật cuối (episode kết thúc trong lúc huấn luyện, hành động ngẫu nhiên có nhiễu): thành công 97.1%, va chạm 2.6%, hết giờ 0.1%.
 
 ## 4. Đánh giá (chính sách tất định, thế giới mới, hạt giống khác)
 
@@ -33,9 +33,15 @@ Trung bình 23 lần cập nhật cuối (episode kết thúc trong lúc huấn 
 
 | đối tượng | thành công | va chạm | hết giờ | thời gian (s) | sai số tâm (m) | action rate | att rate (°/s) | yaw rate (°/s) | góc nghiêng (°) |
 |---|---|---|---|---|---|---|---|---|---|
-| đã huấn luyện | 91.4% | 7.0% | 0.0% | 5.1 | 0.3 | 0.2 | 42.2 | 11.4 | 15.3 |
-| random | 0.0% | 88.3% | 8.6% | – | – | 0.3 | 64.5 | 9.5 | 16.2 |
-| scripted_lander (viết tay) | 71.1% | 26.6% | 0.0% | 8.6 | 0.2 | 0.0 | 27.3 | 3.5 | 13.1 |
+| đã huấn luyện | 96.9% | 3.1% | 0.0% | 5.3 | 0.3 | 0.2 | 45.6 | 8.5 | 17.1 |
+| random | 0.0% | 95.3% | 3.9% | – | – | 0.4 | 93.0 | 16.3 | 20.4 |
+| scripted_lander (viết tay) | 72.7% | 24.2% | 0.0% | 8.6 | 0.2 | 0.0 | 30.7 | 4.2 | 14.0 |
+
+| đối tượng | trúng thân | trúng tán | chạm đất lỗi | vh chạm (m/s) | vz chạm (m/s) | term action | term att (°/s) | term yaw (°/s) |
+|---|---|---|---|---|---|---|---|---|
+| đã huấn luyện | 3.1% | 0.0% | 0.0% | 0.2 | 1.3 | 0.1 | 30.6 | 3.6 |
+| random | 18.0% | 77.3% | 0.8% | – | – | 0.4 | 86.5 | 15.0 |
+| scripted_lander (viết tay) | 6.2% | 18.0% | 3.1% | 0.1 | 0.6 | 0.0 | 5.0 | 0.1 |
 
 ## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)
 
@@ -43,11 +49,11 @@ Trung bình 23 lần cập nhật cuối (episode kết thúc trong lúc huấn 
 
 ![khởi tạo (chưa huấn luyện)](gifs/stage_000.gif)
 
-**25% thời gian huấn luyện** (65 khung hình; 6 s mô phỏng; uav_0: thành công)
+**25% thời gian huấn luyện** (68 khung hình; 6 s mô phỏng; uav_0: thành công)
 
 ![25% thời gian huấn luyện](gifs/stage_025.gif)
 
-**50%** (63 khung hình; 6 s mô phỏng; uav_0: thành công)
+**50%** (59 khung hình; 5 s mô phỏng; uav_0: thành công)
 
 ![50%](gifs/stage_050.gif)
 
@@ -82,8 +88,8 @@ class LandTask(Task):
         self._smooth_s = 0.0
 
     def set_progress(self, frac: float):
-        """Two-stage smoothness curriculum: ramp stability/centering penalties smoothly from frac=0.45 to 0.85."""
-        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.45) / 0.40))
+        """Two-stage curriculum: Phase 1 learns fast landing; Phase 2 (0.40 -> 0.85) ramps tree safety, soft flare & smoothness."""
+        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.40) / 0.45))
 
     def bind(self, env):
         super().bind(env)
@@ -101,8 +107,10 @@ class LandTask(Task):
         self._vh, self._vz = z(E, D), z(E, D)
         self.hist = z(E, D, self.c.hist_len, 10)
         self._prev_frame = z(E, D, 10)
-        self._succ, self._touch, self._landed, self._crash, self._collided = (z(E, D, dt=torch.bool) for _ in range(5))
+        self._succ, self._touch, self._landed, self._crash, self._collided, self._bad_touch = (z(E, D, dt=torch.bool) for _ in range(6))
         self.touch_dist = z(E, D)                                  # horizontal distance to the pad at touchdown (for reports)
+        self.touch_vh = z(E, D)                                    # horizontal speed at touchdown (m/s)
+        self.touch_vz = z(E, D)                                    # vertical speed magnitude at touchdown (m/s)
         self._range = env.sensor_cfg.pad_range
 
     def obs_spec(self):
@@ -154,7 +162,7 @@ class LandTask(Task):
         sim.yaw = torch.where(mm, yaw, sim.yaw)
         sim.vel = torch.where(mm[..., None], torch.zeros_like(sim.vel), sim.vel)
         self.tracker.reset(m)
-        self._succ, self._touch, self._landed, self._crash = (a & ~mm for a in (self._succ, self._touch, self._landed, self._crash))
+        self._succ, self._touch, self._landed, self._crash, self._bad_touch = (a & ~mm for a in (self._succ, self._touch, self._landed, self._crash, self._bad_touch))
         self._geometry()
         self.prev3 = torch.where(mm, self.dist3, self.prev3)
         self._pv = torch.where(mm[..., None], torch.zeros_like(self._pv), self._pv)
@@ -194,55 +202,83 @@ class LandTask(Task):
         self._landed, self._collided = good, collided
         self._touch = touch | collided
         self._crash = (touch & ~good) | collided
+        self._bad_touch |= (touch & ~good)
         self._succ |= good
         self.touch_dist = torch.where(touch, self.dh, self.touch_dist)
+        self.touch_vh = torch.where(touch, hs, self.touch_vh)
+        self.touch_vz = torch.where(touch, vs, self.touch_vz)
         self._vh = self.env.sim.vel[..., :2].norm(dim=-1)
         self._vz = self.env.sim.vel[..., 2]
         self._pv = self.env.sim.vel.clone()
         self.hist = torch.cat([self._prev_frame.unsqueeze(2), self.hist[:, :, :-1, :]], dim=2)
         self._prev_frame = self._kin_frame()
 
+    def smooth_weight(self):
+        """Per-agent weight for CAPS policy smoothness: relaxed near trees (agile dodging), strong in terminal landing zone."""
+        obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
+        term_zone = ((self.agl < 4.0) & (self.dh < 3.5)).float() * (1.0 - obs_near)
+        s = self._smooth_s
+        base = (0.35 + 0.15 * s) * (1.0 - 0.70 * obs_near) + 0.15 * obs_near
+        return base + (0.65 + 1.50 * s) * term_zone
+
     def reward(self):
         c, env, s = self.c, self.env, self._smooth_s
         lerp = lambda a, b: a + s * (b - a)
         prog = self.prev3 - self.dist3
         self.prev3 = self.dist3
+        # Phase 1 keeps standard touchdown speed guard; Phase 2 smoothly activates altitude-dependent soft flare funnel (4.5 m -> touch_agl)
         near_g = (self.agl < 3.0).float()
-        too_fast_v = (-self._vz - c.max_vspeed).clamp(min=0) * near_g
-        too_fast_h = (self._vh - c.max_hspeed).clamp(min=0) * near_g
-        offpad_low = (2.5 - self.agl).clamp(min=0) * (self.dh > c.pad_r).float()
-        center_funnel = self.dh.clamp(max=4.0) * ((3.5 - self.agl).clamp(min=0.0) / 3.5)
+        too_fast_v_base = (-self._vz - c.max_vspeed).clamp(min=0.0, max=3.0) * near_g
+        too_fast_h_base = (self._vh - c.max_hspeed).clamp(min=0.0, max=4.0) * near_g
+        z_frac = ((self.agl - c.touch_agl) / max(4.5 - c.touch_agl, 0.5)).clamp(0.0, 1.0)
+        vz_cap = 0.75 + 1.85 * z_frac                                          # 2.6 m/s at 4.5 m -> 0.75 m/s at touchdown
+        vh_cap = 0.55 + 2.65 * z_frac                                          # 3.2 m/s at 4.5 m -> 0.55 m/s at touchdown
+        funnel_v = (-self._vz - vz_cap).clamp(min=0.0, max=3.0) * (self.agl < 4.5).float()
+        funnel_h = (self._vh - vh_cap).clamp(min=0.0, max=4.0) * ((self.agl < 4.5) & (self.dh < 5.0)).float()
+        offpad_low = (2.5 - self.agl).clamp(min=0.0) * (self.dh > c.pad_r).float()
+        center_funnel = self.dh.clamp(max=4.0) * ((4.0 - self.agl).clamp(min=0.0) / 4.0)
+        # Non-saturating convex obstacle barrier (normalized to exact contact boundary for both trunk and crown)
+        trunk_span = max(c.tree_trunk_margin - env.cfg.uav_r, 0.2)
+        crown_span = max(c.tree_crown_margin - 1.0, 0.1)
+        u_trunk = ((c.tree_trunk_margin - self._trunk_c) / trunk_span).clamp(min=0.0, max=1.5)
+        u_crown = ((c.tree_crown_margin - self._crown_c) / crown_span).clamp(min=0.0, max=1.5)
+        tree_pen = (u_trunk + 2.0 * u_trunk.pow(2)) + (u_crown + 2.0 * u_crown.pow(2))
+        # Obstacle-aware & phase-aware smoothness modulation: relax cruise smoothness near trees, tighten in landing zone
+        obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
+        free_w = 1.0 - 0.85 * obs_near
+        term_zone = ((self.agl < 4.0) & (self.dh < 3.5)).float() * (1.0 - obs_near)
+        on_pad_zone = ((self.agl < 3.5) & (self.dh < 1.0)).float() * (1.0 - obs_near)
         da = (env.raw_action - env.prev_action).pow(2).sum(dim=-1).clamp(max=4.0) * (env.steps > 0)[:, None].float()
         att_rate = env.sim.rates[..., :2].pow(2).sum(dim=-1).clamp(max=4.0)
         yaw_pen = env.sim.rates[..., 2].pow(2).clamp(max=4.0)
+        yaw_cmd2 = env.raw_action[..., 2].pow(2) * term_zone
+        vh_term2 = self._vh.pow(2).clamp(max=4.0) * on_pad_zone
         tilt2 = env.sim.pitch.pow(2) + env.sim.roll.pow(2)
-        near_pad = ((self.agl < 3.0) & (self.dh < 4.0)).float()
+        near_pad = ((self.agl < 3.5) & (self.dh < 3.5)).float()
         tilt_pen = tilt2 * near_pad
-        term_zone = ((self.agl < 3.5) & (self.dh < 3.0)).float()
-        on_pad_zone = ((self.agl < 3.5) & (self.dh < 1.0)).float()
-        act_mag_term = env.raw_action[..., :3].pow(2).sum(dim=-1).clamp(max=3.0) * on_pad_zone
-        near_pad_fast = (self._vh - 3.0).clamp(min=0.0, max=4.0) * ((self.dh < 5.0) & (self.agl < 5.0)).float()
-        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.4)
-        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.6)
-        tree_pen = near_trunk + near_crown
-        center = (1.0 - self.dh / c.pad_r).clamp(min=0.0) * self._landed.float()
+        center = (0.5 * (1.0 - self.dh / c.pad_r).clamp(min=0.0) + 0.5 * torch.exp(-self.dh / 0.35)) * self._landed.float()
+        soft_touch = (1.0 - self.touch_vz / c.max_vspeed).clamp(min=0.0) * (1.0 - self.touch_vh / c.max_hspeed).clamp(min=0.0) * self._landed.float()
+        crash_pen = torch.where(self._collided, torch.full_like(prog, lerp(c.crash, c.crash_tree_final)), torch.full_like(prog, c.crash))
         return (
             prog
-            - c.w_vspeed * too_fast_v
-            - c.w_hspeed * too_fast_h
-            - c.w_near_pad_speed * near_pad_fast
+            - c.w_vspeed * too_fast_v_base
+            - (s * c.w_vspeed_final) * funnel_v
+            - c.w_hspeed * too_fast_h_base
+            - (s * c.w_hspeed_final) * funnel_h
             - c.w_offpad_low * offpad_low
             - lerp(c.w_center_approach, c.w_center_approach_final) * center_funnel
-            - (lerp(c.w_action_rate, c.w_action_rate_final) + s * c.w_term_action_rate_final * term_zone) * da
-            - (lerp(c.w_att_rate, c.w_att_rate_final) + s * c.w_term_att_rate_final * term_zone) * att_rate
-            - (lerp(c.w_yaw_rate, c.w_yaw_rate_final) + s * c.w_term_yaw_rate_final * term_zone) * yaw_pen
-            - (s * c.w_term_act_mag_final) * act_mag_term
+            - (lerp(c.w_action_rate, c.w_action_rate_final) * free_w + s * c.w_term_action_rate_final * term_zone) * da
+            - (lerp(c.w_att_rate, c.w_att_rate_final) * free_w + s * c.w_term_att_rate_final * term_zone) * att_rate
+            - (lerp(c.w_yaw_rate, c.w_yaw_rate_final) * free_w + s * c.w_term_yaw_rate_final * term_zone) * yaw_pen
+            - (s * c.w_term_yaw_cmd_final) * yaw_cmd2
+            - (s * c.w_term_vh_final) * vh_term2
             - lerp(c.w_tilt, c.w_tilt_final) * tilt_pen
-            - (s * c.w_cruise_tilt_final) * tilt2
+            - (s * c.w_cruise_tilt_final * free_w) * tilt2
             - c.w_tree_clear * tree_pen
             + c.bonus * self._landed
             + c.center_bonus * center
-            - c.crash * self._crash * (~self._landed)
+            + c.soft_touch_bonus * soft_touch
+            - crash_pen * self._crash * (~self._landed)
             - lerp(c.time_penalty, c.time_penalty_final)
         )
 

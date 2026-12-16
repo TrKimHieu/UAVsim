@@ -42,7 +42,7 @@ Vận tốc ngang bám lệnh bậc nhất (hằng số thời gian 0,25 s) và 
 | Khoá | Shape | Ý nghĩa | Giới hạn |
 |---|---|---|---|
 | `proprio` | (7,) | vận tốc trong hệ thân `vx, vy, vz` (m/s) · góc `pitch, roll` (rad) · độ cao so với đất (m) · tốc độ yaw (rad/s) | `vx, vy` ±40 · `vz` ±20 · nghiêng ±1,6 · độ cao -50…400 · yaw ±10 |
-| `pad_est` | (3,) | vị trí **lần gần nhất phát hiện** bãi đáp trong hệ thân (lọc trung bình tích lũy `α = max(1/N, 0,05)`, trần `0,35`), chia 40 m; 0 nếu chưa phát hiện | ±1,5 |
+| `pad_est` | (3,) | vị trí **lần gần nhất phát hiện** bãi đáp trong hệ thân (trung bình tích lũy thật `α = 1/N` cho bãi đáp tĩnh), chia 40 m; 0 nếu chưa phát hiện | ±1,5 |
 | `pad_close` | (3,) | `tanh(rel_body / 5 m)`: vị trí bãi đáp trong hệ thân nén phi tuyến để tăng độ phân giải khi ở gần | ±1 |
 | `pad_known` | (1,) | 1 nếu đã từng phát hiện bãi đáp trong episode này | 0…1 |
 | `prev_action` | (4,) | lệnh hành động ở bước ngay trước đó (0 ở bước đầu) | ±1 |
@@ -53,7 +53,7 @@ Vận tốc ngang bám lệnh bậc nhất (hằng số thời gian 0,25 s) và 
 
 Cảm biến bãi đáp là bộ phát hiện **lý tưởng hoá**, không phải xử lý ảnh: nón nhìn trước-xuống (nửa góc 65°, nghiêng xuống 35°, tầm 40 m, 10 Hz), bị thân cây và tán cây che, nhiễu vị trí σ = 0,15 m mỗi trục. Ngay sau `reset`, `pad_est` còn bằng 0 và `pad_known` bằng 0 cho tới bước đầu tiên.
 
-Bộ huấn luyện trong `experiments/missions.py` đưa `proprio`, `pad_est`, `pad_close`, `pad_known`, `prev_action`, `motion_hist`, `lidar3d` (110 số; trong đó `lidar3d` 3 vòng 24×3 tia góc nâng `-12/0/+12°` chỉ giữ thân cây và tán cây, bỏ mặt đất) vào mạng. Camera tổng hợp, IMU, GNSS... có trong sim (`sensors=(...)`) nhưng bài này không dùng.
+Bộ huấn luyện trong `experiments/missions.py` đưa `proprio`, `pad_est`, `pad_close`, `pad_known`, `prev_action`, `motion_hist`, `lidar3d` (110 số; trong đó `lidar3d` 3 vòng 24×3 tia góc nâng `-16/-2/+12°` chỉ giữ thân cây và tán cây, bỏ mặt đất, mã hoá proximity phi tuyến `lidar_prox_scale = 3,5` trong `Encoder`) vào mạng. Camera tổng hợp, IMU, GNSS... có trong sim (`sensors=(...)`) nhưng bài này không dùng.
 
 ## Rewards
 
@@ -61,11 +61,12 @@ Tổng của các thành phần, tính mỗi bước điều khiển:
 
 - **tiến gần bãi đáp:** mức giảm khoảng cách 3D tới điểm cách mặt bãi 0,3 m (dương khi lại gần, âm khi ra xa);
 - **phạt thời gian:** `-0,04` mỗi bước ở giai đoạn đầu, giảm dần xuống `-0,015` ở cuối quá trình huấn luyện;
-- **phạt hạ hoặc bay ngang quá nhanh sát đất** (khi độ cao < 3 m): `-0,20 × (tốc độ xuống - 2 m/s)` và `-0,25 × (tốc độ ngang - 1,2 m/s)`; kèm giảm tốc êm khi vào gần bãi (`dh < 5 m`, `agl < 5 m`: `-0,10 × (tốc độ ngang - 3 m/s)`);
-- **phạt bay thấp lệch bãi và kéo vào tâm:** `-0,05 × (2,5 - độ cao)` khi lệch khỏi bán kính 2 m, kèm phễu căn tâm tăng dần từ `0,02` lên `0,06`;
-- **phạt giữ chuyển động mượt và tránh cây:** phạt đổi lệnh (`0,06 → 0,28`), tốc độ góc nghiêng (`0,008 → 0,060`), tốc độ yaw (`0,025 → 0,160`), góc nghiêng sát bãi (`0,04 → 0,14`), góc nghiêng khi bay (`0 → 0,08`), cộng thêm phạt riêng vùng hạ cánh cuối (`agl < 3,5 m`, `dh < 3 m`) để dập rung/xoay yaw khi chạm đất, và phạt khoảng cách quá gần thân cây (`< 2,0 m`) / tán cây (`< 1,25`) với trọng số `0,25`;
-- **+25** khi hạ cánh thành công, kèm tối đa **+8** thưởng căn tâm theo mức gần tâm bãi đáp;
-- **-12** khi thất bại lúc chạm đất hoặc khi va chạm.
+- **phạt hạ hoặc bay ngang quá nhanh sát đất**: ở Pha 1 dùng ngưỡng `agl < 3 m` (`-0,20 × (vz - 2 m/s)`, `-0,22 × (vh - 1,2 m/s)`); sang Pha 2 (`frac: 0,40 → 0,85`) bật thêm phễu vận tốc mềm từ `agl = 4,5 m` xuống `touch_agl` (`vz_cap: 2,6 → 0,75 m/s`, `vh_cap: 3,2 → 0,55 m/s`);
+- **phạt bay thấp lệch bãi và kéo vào tâm:** `-0,06 × (2,5 - độ cao)` khi lệch khỏi bán kính 2 m, kèm phễu căn tâm tăng dần từ `0,025` lên `0,100`;
+- **phạt mượt thích ứng theo vật cản & giai đoạn bay:** giảm 85% phạt mượt khi đang ở sát cây để ưu tiên né va chạm, và siết mượt mạnh trong vùng hạ cánh cuối (`agl < 4,0 m`, `dh < 3,5 m`, phạt thêm đổi lệnh `0,30`, `att_rate` `0,12`, `yaw_rate` `0,50`, lệnh yaw `0,30`, `vh²` trên tâm `0,12`), kết hợp điều chuẩn CAPS trực tiếp trên chính sách trong `uavsim/rl/ppo.py`;
+- **rào cản né cây lồi không bão hòa:** chuẩn hoá về đúng biên va chạm cho cả thân cây (`< 2,2 m`) và tán cây (`< 1,35`), phạt theo `u + 2u²` với trọng số `0,25`;
+- **+25** khi hạ cánh thành công, kèm tối đa **+12** thưởng căn tâm và **+4** thưởng chạm đất nhẹ;
+- **-12** khi chạm đất lỗi, và phạt va chạm cây tăng dần theo Pha 2 từ **-12** lên **-22**.
 
 Khoảng cách thật chỉ dùng để định hình thưởng, không đưa vào quan sát nào ngoài `pad_est` / `pad_close` / `pad`. Tổng thưởng của một episode thành công cỡ 25–33 + khoảng cách ban đầu - phần phạt từng bước.
 
@@ -105,13 +106,14 @@ venv = gym.make_vec("UAVLand-v0", num_envs=64, vectorization_mode="vector_entry_
 | `altitude_control` | `True` | Hành động 4 chiều (có lên/xuống). Phải `True` cho tác vụ này |
 | `crash_on_ground` | `False` | Chạm đất có tính là va chạm không. Phải `False` cho tác vụ này |
 
-Tham số của chính nhiệm vụ nằm ở `LandCfg` ([`uavsim/mission.py`](uavsim/mission.py)): `start_dist=(8, 25)`, `start_agl=(8, 14)`, `pad_r=2.0`, `touch_agl=0.65`, `max_hspeed=1.2`, `max_vspeed=2.0`, `bonus=25`, `center_bonus=8`, `crash=12`, `time_penalty=0.04 -> 0.015`. Đưa `LandCfg(...)` vào `LandTask(...)` rồi `UAVGymEnv(cfg, LandTask(...), sensors=("pad",), altitude_control=True, crash_on_ground=False)`.
+Tham số của chính nhiệm vụ nằm ở `LandCfg` ([`uavsim/mission.py`](uavsim/mission.py)): `start_dist=(8, 25)`, `start_agl=(8, 14)`, `pad_r=2.0`, `touch_agl=0.65`, `max_hspeed=1.2`, `max_vspeed=2.0`, `bonus=25`, `center_bonus=12`, `soft_touch_bonus=4`, `crash=12` (`crash_tree_final=22`), `time_penalty=0.04 -> 0.015`. Đưa `LandCfg(...)` vào `LandTask(...)` rồi `UAVGymEnv(cfg, LandTask(...), sensors=("pad",), altitude_control=True, crash_on_ground=False)`.
 
 `LandTask` đòi `collision="slide"` (đất là vật rắn), cảm biến `pad`, `altitude_control=True`, `crash_on_ground=False`; thiếu một trong số đó sẽ báo `ValueError` rõ ràng.
 Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang numpy) là `uavsim.UAVEnv`; cấu hình huấn luyện đầy đủ nằm ở `experiments/missions.py` (`build("land", device, envs, seed)`). Hỗ trợ cả PettingZoo (`uavsim.gym_api.UAVParallelEnv`), nhưng tác vụ này chỉ có một UAV.
 
 ## Version History
 
+- **0.4.2**: tách linh hoạt né cây (`tau_att = 0,18 s`, `tau_cmd = 0,08 s`, `action_slew = 0,20`, `yaw_rate_max = 0,75`) với phạt mượt `obstacle-aware`/`phase-aware`, mã hoá proximity phi tuyến cho `lidar3d` (`-16/-2/+12°`), rào cản né cây lồi không bão hòa + `crash_tree: 12 → 22`, phễu giảm tốc mềm theo độ cao + trung bình tích lũy thật cho `PadTracker`, lịch `std_anneal` 2 pha và điều chuẩn mượt chính sách CAPS trong PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.1**: lọc trung bình tích lũy cho `PadTracker`, phạt êm riêng vùng hạ cánh cuối (`agl < 3,5 m`), `lidar3d` 3 vòng `24×3 = 72` tia (`obs_dim = 110`), `tau_att = 0,22 s`, `tau_cmd = 0,11 s`, `action_slew = 0,14`, và `end_max_log_std = -2,3`. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.0**: thêm `pad_close`, `prev_action`, `motion_hist`, `lidar3d` lọc mặt đất, bộ lọc điều khiển, giáo trình 2 pha và cập nhật PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **v0** (uavsim 0.3.0): bản đầu của `UAVLand-v0`; repo thu về một nhiệm vụ hạ cánh. Xem [CHANGELOG.md](CHANGELOG.md).
@@ -120,15 +122,15 @@ Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang n
 
 ## Kết quả tham chiếu
 
-Một lần huấn luyện (1 hạt giống, 50,2 phút trên Colab Tesla T4, ≈ 3,87 triệu bước), đánh giá 128 episode trên thế giới đánh giá cố định, chính sách tất định:
+Một lần huấn luyện (1 hạt giống, 50,2 phút trên Colab Tesla T4, ≈ 3,82 triệu bước), đánh giá 128 episode trên thế giới đánh giá cố định, chính sách tất định:
 
-| | Thành công | Va chạm | Sai số tâm | Att rate |
-|---|---|---|---|---|
-| **PPO (checkpoint [`models/land_stage100.pt`](models/land_stage100.pt))** | **91,4%** | **7,0%** | 0,34 m | **42,2 °/s** |
-| Script viết tay (`scripted_lander`) | 71,1% | 26,6% | 0,17 m | 27,3 °/s |
-| Ngẫu nhiên | 0% | 88,3% | – | 64,5 °/s |
+| | Thành công | Va chạm | Sai số tâm | Att rate (pha cuối) | Yaw rate (pha cuối) |
+|---|---|---|---|---|---|
+| **PPO + CAPS (checkpoint [`models/land_stage100.pt`](models/land_stage100.pt))** | **96,9%** | **3,1%** | **0,25 m** | 45,6 °/s (**30,6 °/s**) | 8,5 °/s (**3,6 °/s**) |
+| Script viết tay (`scripted_lander`) | 72,7% | 24,2% | 0,17 m | 30,7 °/s (5,0 °/s) | 4,2 °/s (0,1 °/s) |
+| Ngẫu nhiên | 0% | 95,3% | – | 93,0 °/s (86,5 °/s) | 16,3 °/s (15,0 °/s) |
 
-Một hạt giống: chênh dưới ~7 điểm là nhiễu. Báo cáo đầy đủ: [`reports/task2_land/report.md`](reports/task2_land/report.md).
+Kiểm tra mở rộng 256 episode trên cùng thế giới đánh giá (`--eval-batches 4`): thành công **97,3%**, va chạm **2,3%** (`2,0%` thân cây, `0,4%` tán cây), sai số tâm `0,25 m`, `term_yaw_rate = 3,8 °/s`. Một hạt giống: chênh dưới ~7 điểm là nhiễu. Báo cáo đầy đủ: [`reports/task2_land/report.md`](reports/task2_land/report.md).
 
 ## Bắt đầu
 

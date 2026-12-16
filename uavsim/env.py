@@ -55,6 +55,8 @@ class UAVEnv:
         self.active = torch.ones(E, D, dtype=torch.bool, device=dev)
         self.steps = torch.zeros(E, dtype=torch.long, device=dev)
         self._coll = torch.zeros(E, D, dtype=torch.bool, device=dev)
+        self._coll_trunk = torch.zeros(E, D, dtype=torch.bool, device=dev)
+        self._coll_crown = torch.zeros(E, D, dtype=torch.bool, device=dev)
         self.last_action = torch.zeros(E, D, self.base_action_dim, device=dev)
         self.prev_action = torch.zeros(E, D, self.base_action_dim, device=dev)
         self.raw_action = torch.zeros(E, D, self.base_action_dim, device=dev)
@@ -162,6 +164,8 @@ class UAVEnv:
         self.active = torch.where(m[:, None], torch.ones_like(self.active), self.active)
         self.steps = torch.where(m, torch.zeros_like(self.steps), self.steps)
         self._coll = self._coll & ~m[:, None]
+        self._coll_trunk = self._coll_trunk & ~m[:, None]
+        self._coll_crown = self._coll_crown & ~m[:, None]
         self.last_action = torch.where(m[:, None, None], torch.zeros_like(self.last_action), self.last_action)
         self.prev_action = torch.where(m[:, None, None], torch.zeros_like(self.prev_action), self.prev_action)
         self.raw_action = torch.where(m[:, None, None], torch.zeros_like(self.raw_action), self.raw_action)
@@ -203,6 +207,8 @@ class UAVEnv:
         reward = self.task.reward() * live
         terminated = (self.task.terminated() | (collided & self.terminate_on_collision)) & live
         self._coll |= collided
+        self._coll_trunk |= (st["hit_trunk"] & collided)
+        self._coll_crown |= (st["hit_crown"] & collided)
         self.active = live & ~terminated
         self.steps += 1
         out_of_time = self.steps * self.dt >= self.episode_s

@@ -116,6 +116,13 @@ def main():
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--horizon", type=int, default=64)
     args = ap.parse_args()
+    if args.smoke:
+        if args.iters is None:
+            args.iters = 3
+        args.eval_envs = min(args.eval_envs, 8)
+        args.eval_batches = 1
+        args.px = min(args.px, 240)
+        args.gif_seconds = min(args.gif_seconds, 10.0)
     out = args.out or os.path.join("outputs", "exp", args.task)
     for sub in ("checkpoints", "gifs"):
         os.makedirs(os.path.join(out, sub), exist_ok=True)
@@ -219,6 +226,16 @@ def write_report(out, args, spec, cfg, ppo, results, stages, train_s, total_s, e
                 f"| {label} | {fmt(a0['success'], True)} | {fmt(a0['collision'], True)} | {fmt(a0['timeout'], True)} | "
                 f"{fmt(a0['mean_time_success_s'])} | {fmt(a0.get('mean_touch_dist_m'))} | {fmt(a0.get('mean_action_rate'))} | "
                 f"{fmt(a0.get('mean_att_rate_deg_s'))} | {fmt(a0.get('mean_yaw_rate_deg_s'))} | {fmt(a0.get('mean_tilt_deg'))} |"
+            )
+        L += ["",
+              "| đối tượng | trúng thân | trúng tán | chạm đất lỗi | vh chạm (m/s) | vz chạm (m/s) | term action | term att (°/s) | term yaw (°/s) |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        for label, v in items:
+            a0 = v["agent0"]
+            L.append(
+                f"| {label} | {fmt(a0.get('hit_trunk'), True)} | {fmt(a0.get('hit_crown'), True)} | {fmt(a0.get('bad_touchdown'), True)} | "
+                f"{fmt(a0.get('mean_touch_vh_m_s'))} | {fmt(a0.get('mean_touch_vz_m_s'))} | {fmt(a0.get('term_action_rate'))} | "
+                f"{fmt(a0.get('term_att_rate_deg_s'))} | {fmt(a0.get('term_yaw_rate_deg_s'))} |"
             )
         L.append("")
     L += ["## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)", ""]

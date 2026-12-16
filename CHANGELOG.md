@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+- Cải thiện đồng thời khả năng né cây và triệt dao động 5 Hz ở pha hạ cánh cuối cho `LandTask` (chi tiết benchmark tại `docs/IMPROVEMENTS.md`):
+  - **Chẩn đoán đánh giá (`uavsim/env.py`, `uavsim/mission.py`, `experiments/missions.py`, `experiments/run.py`)**: mở rộng `evaluate()` và bảng `report.md` thêm phân rã lỗi (`hit_trunk`, `hit_crown`, `bad_touchdown`), độ êm riêng pha hạ cánh cuối `agl < 3.5 m` (`term_action_rate`, `term_att_rate_deg_s`, `term_yaw_rate_deg_s`), vận tốc chạm đất (`mean_touch_vh_m_s`, `mean_touch_vz_m_s`), và hoàn thiện cờ `--smoke`.
+  - **Né cây linh hoạt & Proximity Lidar (`uavsim/rl/ppo.py`, `uavsim/mission.py`, `experiments/missions.py`)**: khôi phục độ nhanh nhẹn (`tau_att = 0.18 s`, `tau_cmd = 0.08 s`, `action_slew = 0.20`, `yaw_rate_max = 0.75`), mở lại vòng dưới `lidar3d` (`24×3 = 72` tia, `-16°/-2°/+12°`) kèm mã hoá proximity phi tuyến (`lidar_prox_scale = 3.5` trong `Encoder`), rào cản né cây lồi không bão hòa (`u + 2u²`), `crash_tree` tăng theo Pha 2 (`12 → 22`), và giảm 85% phạt mượt khi ở sát cây.
+  - **Hạ cánh êm không dao động 5 Hz (`uavsim/mission.py`, `uavsim/rl/ppo.py`)**: thêm điều chuẩn mượt chính sách **CAPS** (`caps_t = 0.15`, `caps_s = 0.10`) điều biến theo `LandTask.smooth_weight()`, phễu giảm tốc mềm theo độ cao Pha 2 (`vz_cap: 2.6 → 0.75 m/s`), `PadTracker` trung bình tích lũy thật (`ema_alpha = 1.0`, `min_alpha = 0.0`), bỏ xung đột bù gió ngang của `act_mag_term`, thưởng chạm đất nhẹ (`soft_touch_bonus = 4.0`) + căn tâm (`center_bonus = 12.0`), và lịch `std_anneal` 2 pha (`std_anneal_start = 0.45`, `end_max_log_std = -1.95`, `lr_final = 0.08`).
+  - **Kết quả (`models/land_stage100.pt`, `reports/task2_land`, `README.md`)**: trên `EVAL_WORLD_SEED = 777000`, `seed 0` đạt **96.88%** thành công / **3.12%** va chạm (128 ep) và **97.27%** thành công / **2.34%** va chạm (256 ep), `mean_touch_dist = 0.250 m`, `term_action_rate = 0.095`, `term_att_rate = 30.6 °/s`, `term_yaw_rate = 3.6 °/s`, `mean_touch_vz = 1.27 m/s`.
+
 ## 0.4.1 (nhánh `feat/land-v0.4.1`)
 - Giảm rung lắc pha hạ cánh cuối và mở rộng góc quét `lidar3d` cho `LandTask` (chi tiết benchmark tại `docs/IMPROVEMENTS.md`):
   - **Lọc định vị & Lidar 3D (`uavsim/mission.py`, `experiments/missions.py`)**: nâng cấp `PadTracker` dùng lọc trung bình tích lũy (`α = max(1/N, 0.05)`) triệt nhiễu tĩnh khi đến gần bãi đáp; nâng `lidar3d` lên 3 vòng `24×3 = 72` tia (`-12°/0°/+12°`, `obs_dim = 110`).
