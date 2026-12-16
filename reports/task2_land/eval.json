@@ -3,45 +3,66 @@
   "episodes": 128,
   "agents": 1,
   "agent0": {
-   "success": 0.890625,
-   "collision": 0.0703125,
-   "timeout": 0.0,
-   "mean_time_success_s": 5.8833327293396
+   "success": 0.9453125,
+   "collision": 0.046875,
+   "timeout": 0.0078125,
+   "mean_time_success_s": 4.947933673858643,
+   "mean_touch_dist_m": 0.2024775892496109,
+   "mean_action_rate": 0.32053855061531067,
+   "mean_att_rate_deg_s": 78.66559600830078,
+   "mean_yaw_rate_deg_s": 11.49779987335205,
+   "mean_tilt_deg": 18.875328063964844
   },
-  "team_success_any": 0.890625,
-  "team_success_all": 0.890625,
+  "team_success_any": 0.9453125,
+  "team_success_all": 0.9453125,
   "time_to_first_detection_s": null,
   "time_to_reach_s": null,
-  "coverage_at_end": null
+  "coverage_at_end": null,
+  "overlap": null,
+  "link_rate_at_end": null
  },
  "random": {
   "episodes": 128,
   "agents": 1,
   "agent0": {
    "success": 0.0,
-   "collision": 0.828125,
-   "timeout": 0.15625,
-   "mean_time_success_s": null
+   "collision": 0.8515625,
+   "timeout": 0.125,
+   "mean_time_success_s": null,
+   "mean_touch_dist_m": null,
+   "mean_action_rate": 0.4544792175292969,
+   "mean_att_rate_deg_s": 108.57251739501953,
+   "mean_yaw_rate_deg_s": 20.123615264892578,
+   "mean_tilt_deg": 21.73655891418457
   },
   "team_success_any": 0.0,
   "team_success_all": 0.0,
   "time_to_first_detection_s": null,
   "time_to_reach_s": null,
-  "coverage_at_end": null
+  "coverage_at_end": null,
+  "overlap": null,
+  "link_rate_at_end": null
  },
  "scripted_lander (vi\u1ebft tay)": {
   "episodes": 128,
   "agents": 1,
   "agent0": {
-   "success": 0.7734375,
-   "collision": 0.1953125,
+   "success": 0.8125,
+   "collision": 0.1484375,
    "timeout": 0.0,
-   "mean_time_success_s": 8.987879753112793
+   "mean_time_success_s": 8.931730270385742,
+   "mean_touch_dist_m": 0.1610395312309265,
+   "mean_action_rate": 0.04985605552792549,
+   "mean_att_rate_deg_s": 33.4654541015625,
+   "mean_yaw_rate_deg_s": 4.821080207824707,
+   "mean_tilt_deg": 14.185247421264648
   },
-  "team_success_any": 0.7734375,
-  "team_success_all": 0.7734375,
+  "team_success_any": 0.8125,
+  "team_success_all": 0.8125,
   "time_to_first_detection_s": null,
   "time_to_reach_s": null,
-  "coverage_at_end": null
+  "coverage_at_end": null,
+  "overlap": null,
+  "link_rate_at_end": null
  }
 }
