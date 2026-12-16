@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uavsim"
-version = "0.3.0"
+version = "0.4.1"
 description = "Batched UAV landing simulator (random spawn in a forest, land on the pad) with Gymnasium / PettingZoo interfaces and PPO"
 requires-python = ">=3.10"
 license = {text = "MIT"}

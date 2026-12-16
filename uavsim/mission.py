@@ -86,17 +86,19 @@ class PadTracker:
     """Remembers where the pad was last detected (world frame) so a policy without memory still knows. `team=True`: the estimate is
     shared by all agents of an env the moment any of them detects the pad (a broadcast), otherwise each agent keeps its own."""
 
-    def __init__(self, env, team=False, ema_alpha=0.35):
-        self.env, self.team, self.ema_alpha = env, team, float(ema_alpha)
+    def __init__(self, env, team=False, ema_alpha=0.35, min_alpha=0.05):
+        self.env, self.team, self.ema_alpha, self.min_alpha = env, team, float(ema_alpha), float(min_alpha)
         E, D, dev = env.cfg.n_env, env.cfg.n_uav, env.cfg.device
         self.est = torch.zeros(E, D, 3, device=dev)
         self.known = torch.zeros(E, D, dtype=torch.bool, device=dev)
         self.first = torch.zeros(E, D, dtype=torch.bool, device=dev)            # this step's first detection (per agent, or finder)
+        self.count = torch.zeros(E, D, dtype=torch.float32, device=dev)
 
     def reset(self, mask):
         m = mask[:, None]
         self.est = torch.where(m[..., None], torch.zeros_like(self.est), self.est)
         self.known = self.known & ~m
+        self.count = torch.where(m, torch.zeros_like(self.count), self.count)
 
     def update(self, live):
         env = self.env
@@ -110,17 +112,23 @@ class PadTracker:
             mean = (new * seen[..., None]).sum(1) / n.clamp(min=1)
             any_seen = seen.any(1)
             was_team = self.known[:, 0]
-            blended = torch.where(was_team[:, None], (1.0 - self.ema_alpha) * self.est[:, 0] + self.ema_alpha * mean, mean)
+            new_cnt = self.count[:, 0] + any_seen.float()
+            alpha = (1.0 / new_cnt.clamp(min=1.0)).clamp(min=self.min_alpha, max=self.ema_alpha)
+            blended = torch.where(was_team[:, None], (1.0 - alpha[:, None]) * self.est[:, 0] + alpha[:, None] * mean, mean)
             team_est = torch.where(any_seen[:, None], blended, self.est[:, 0])
             team_known = was_team | any_seen
             self.est = team_est[:, None, :].expand_as(self.est).clone()
             self.known = team_known[:, None].expand_as(self.known).clone()
+            self.count = new_cnt[:, None].expand_as(self.count).clone()
             self.first = seen & ~was                                             # the finder(s)
             self.team_first = (self.known & ~was)                                # everybody learns it this step
         else:
-            blended = torch.where(was[..., None], (1.0 - self.ema_alpha) * self.est + self.ema_alpha * new, new)
+            new_cnt = self.count + seen.float()
+            alpha = (1.0 / new_cnt.clamp(min=1.0)).clamp(min=self.min_alpha, max=self.ema_alpha)
+            blended = torch.where(was[..., None], (1.0 - alpha[..., None]) * self.est + alpha[..., None] * new, new)
             self.est = torch.where(seen[..., None], blended, self.est)
             self.known = self.known | seen
+            self.count = new_cnt
             self.first = self.known & ~was
             self.team_first = self.first
 
@@ -162,23 +170,28 @@ class LandCfg:
     crash: float = 12.0
     time_penalty: float = 0.04
     time_penalty_final: float = 0.015
-    w_action_rate: float = 0.05
-    w_action_rate_final: float = 0.18
-    w_att_rate: float = 0.005
-    w_att_rate_final: float = 0.030
-    w_yaw_rate: float = 0.020
-    w_yaw_rate_final: float = 0.100
-    w_tilt: float = 0.030
-    w_tilt_final: float = 0.100
-    w_cruise_tilt_final: float = 0.030
+    w_action_rate: float = 0.06
+    w_action_rate_final: float = 0.28
+    w_att_rate: float = 0.008
+    w_att_rate_final: float = 0.060
+    w_yaw_rate: float = 0.025
+    w_yaw_rate_final: float = 0.160
+    w_tilt: float = 0.040
+    w_tilt_final: float = 0.140
+    w_cruise_tilt_final: float = 0.080
     w_center_approach: float = 0.020
     w_center_approach_final: float = 0.060
+    w_near_pad_speed: float = 0.10
+    w_term_action_rate_final: float = 0.45
+    w_term_att_rate_final: float = 0.12
+    w_term_yaw_rate_final: float = 0.35
+    w_term_act_mag_final: float = 0.15
     w_hspeed: float = 0.25
     w_vspeed: float = 0.20
     w_offpad_low: float = 0.05
-    w_tree_clear: float = 0.10
-    tree_trunk_margin: float = 1.4
-    tree_crown_margin: float = 1.15
+    w_tree_clear: float = 0.25
+    tree_trunk_margin: float = 2.0
+    tree_crown_margin: float = 1.25
     pad_close_scale: float = 5.0
     hist_len: int = 2
 
@@ -195,8 +208,8 @@ class LandTask(Task):
         self._smooth_s = 0.0
 
     def set_progress(self, frac: float):
-        """Two-stage smoothness curriculum: ramp stability/centering penalties smoothly from frac=0.55 to 0.85."""
-        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.55) / 0.30))
+        """Two-stage smoothness curriculum: ramp stability/centering penalties smoothly from frac=0.45 to 0.85."""
+        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.45) / 0.40))
 
     def bind(self, env):
         super().bind(env)
@@ -331,19 +344,25 @@ class LandTask(Task):
         tilt2 = env.sim.pitch.pow(2) + env.sim.roll.pow(2)
         near_pad = ((self.agl < 3.0) & (self.dh < 4.0)).float()
         tilt_pen = tilt2 * near_pad
-        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.0)
-        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.5)
+        term_zone = ((self.agl < 3.5) & (self.dh < 3.0)).float()
+        on_pad_zone = ((self.agl < 3.5) & (self.dh < 1.0)).float()
+        act_mag_term = env.raw_action[..., :3].pow(2).sum(dim=-1).clamp(max=3.0) * on_pad_zone
+        near_pad_fast = (self._vh - 3.0).clamp(min=0.0, max=4.0) * ((self.dh < 5.0) & (self.agl < 5.0)).float()
+        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.4)
+        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.6)
         tree_pen = near_trunk + near_crown
         center = (1.0 - self.dh / c.pad_r).clamp(min=0.0) * self._landed.float()
         return (
             prog
             - c.w_vspeed * too_fast_v
             - c.w_hspeed * too_fast_h
+            - c.w_near_pad_speed * near_pad_fast
             - c.w_offpad_low * offpad_low
             - lerp(c.w_center_approach, c.w_center_approach_final) * center_funnel
-            - lerp(c.w_action_rate, c.w_action_rate_final) * da
-            - lerp(c.w_att_rate, c.w_att_rate_final) * att_rate
-            - lerp(c.w_yaw_rate, c.w_yaw_rate_final) * yaw_pen
+            - (lerp(c.w_action_rate, c.w_action_rate_final) + s * c.w_term_action_rate_final * term_zone) * da
+            - (lerp(c.w_att_rate, c.w_att_rate_final) + s * c.w_term_att_rate_final * term_zone) * att_rate
+            - (lerp(c.w_yaw_rate, c.w_yaw_rate_final) + s * c.w_term_yaw_rate_final * term_zone) * yaw_pen
+            - (s * c.w_term_act_mag_final) * act_mag_term
             - lerp(c.w_tilt, c.w_tilt_final) * tilt_pen
             - (s * c.w_cruise_tilt_final) * tilt2
             - c.w_tree_clear * tree_pen

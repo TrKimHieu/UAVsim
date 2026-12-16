@@ -18,14 +18,14 @@ SENSORS = replace(
     SensorCfg(),
     lidar2d_n=24,
     lidar2d_range=(0.15, 16.0),
-    lidar3d_az=16,
-    lidar3d_el=(-18.0, 4.0, 2),
+    lidar3d_az=24,
+    lidar3d_el=(-12.0, 12.0, 3),
     lidar3d_range=(0.15, 16.0),
     lidar3d_obstacles_only=True,
     lidar_dropout=0.0,
     ray_trees=64,
     ray_step=4.0,
-)   # 2-ring ground-filtered 3D lidar (16x2=32 rays, -18/+4 deg, 16 m): sees trunks & crowns along descent without ground wall
+)   # 3-ring ground-filtered 3D lidar (24x3=72 rays, -12/0/+12 deg, 16 m): 15 deg azimuth for trunks + +12 deg for crowns without ground wall
 
 
 @dataclass
@@ -49,7 +49,7 @@ def _specs():
             ["proprio", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
             {"agent": [0]},
             dict(sensors=("pad", "lidar3d"), sensor_cfg=SENSORS, altitude_control=True, crash_on_ground=False),
-            dict(collision="slide", tau_att=0.16, tau_cmd=0.08, k_vel_i=1.0, action_slew=0.25, yaw_rate_max=0.8),
+            dict(collision="slide", tau_att=0.22, tau_cmd=0.11, k_vel_i=1.0, action_slew=0.14, yaw_rate_max=0.55),
             lambda: LandTask(LandCfg()), 40.0,
         ),
     }

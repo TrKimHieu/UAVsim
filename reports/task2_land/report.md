@@ -1,6 +1,6 @@
 # Báo cáo: Hạ cánh xuống bãi đáp trong tầm nhìn
 
-*Tạo tự động bởi `experiments/run.py --task land` ngày 2026-12-10 15:09. Mọi số liệu dưới đây lấy từ lần chạy này (`eval.json`, `train_log.csv`).*
+*Tạo tự động bởi `experiments/run.py --task land` ngày 2026-12-16 07:05. Mọi số liệu dưới đây lấy từ lần chạy này (`eval.json`, `train_log.csv`).*
 
 ## 1. Nhiệm vụ
 
@@ -16,16 +16,16 @@ obs: pad_est (3) = last detected pad position in the body frame / pad_range, pad
 - Thế giới: miền 200 m (lưới 1.0 m), độ cao địa hình 30 m, mật độ cây 0.05 cây/m², va chạm `slide`, độ cao bay mặc định [3.0, 6.0] m.
 - Số UAV: 1; bước điều khiển 10 Hz; giới hạn mỗi episode 40 s.
 - Cảm biến: pad, lidar3d; hành động 4 chiều (tiến, trái, yaw, lên/xuống).
-- Quan sát đưa vào mạng: proprio, pad_est, pad_close, pad_known, prev_action, motion_hist, lidar3d (70 số).
+- Quan sát đưa vào mạng: proprio, pad_est, pad_close, pad_known, prev_action, motion_hist, lidar3d (110 số).
 - Mạng: MLP [256, 256] tanh, một mạng actor-critic cho mỗi nhóm {agent: agent [0]}.
 - PPO: gamma 0.99, lambda 0.95, lr 0.0003 (giảm tuyến tính tới 0.05x), clip 0.2, 4 epoch × 4 minibatch, horizon 64, 256 env song song.
-- Phần cứng: Tesla T4, torch 2.14.1+cu130. Huấn luyện 50.1 phút = 3.47 triệu agent-bước (212 lần cập nhật), cả quy trình 57.6 phút.
+- Phần cứng: Tesla T4, torch 2.14.1+cu130. Huấn luyện 50.2 phút = 3.87 triệu agent-bước (236 lần cập nhật), cả quy trình 56.5 phút.
 
 ## 3. Huấn luyện
 
 ![đường cong huấn luyện](curves.png)
 
-Trung bình 21 lần cập nhật cuối (episode kết thúc trong lúc huấn luyện, hành động ngẫu nhiên có nhiễu): thành công 93.1%, va chạm 5.9%, hết giờ 0.2%.
+Trung bình 23 lần cập nhật cuối (episode kết thúc trong lúc huấn luyện, hành động ngẫu nhiên có nhiễu): thành công 92.6%, va chạm 6.5%, hết giờ 0.3%.
 
 ## 4. Đánh giá (chính sách tất định, thế giới mới, hạt giống khác)
 
@@ -33,9 +33,9 @@ Trung bình 21 lần cập nhật cuối (episode kết thúc trong lúc huấn 
 
 | đối tượng | thành công | va chạm | hết giờ | thời gian (s) | sai số tâm (m) | action rate | att rate (°/s) | yaw rate (°/s) | góc nghiêng (°) |
 |---|---|---|---|---|---|---|---|---|---|
-| đã huấn luyện | 94.5% | 4.7% | 0.8% | 4.9 | 0.2 | 0.3 | 78.7 | 11.5 | 18.9 |
-| random | 0.0% | 85.2% | 12.5% | – | – | 0.5 | 108.6 | 20.1 | 21.7 |
-| scripted_lander (viết tay) | 81.2% | 14.8% | 0.0% | 8.9 | 0.2 | 0.0 | 33.5 | 4.8 | 14.2 |
+| đã huấn luyện | 91.4% | 7.0% | 0.0% | 5.1 | 0.3 | 0.2 | 42.2 | 11.4 | 15.3 |
+| random | 0.0% | 88.3% | 8.6% | – | – | 0.3 | 64.5 | 9.5 | 16.2 |
+| scripted_lander (viết tay) | 71.1% | 26.6% | 0.0% | 8.6 | 0.2 | 0.0 | 27.3 | 3.5 | 13.1 |
 
 ## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)
 
@@ -43,15 +43,15 @@ Trung bình 21 lần cập nhật cuối (episode kết thúc trong lúc huấn 
 
 ![khởi tạo (chưa huấn luyện)](gifs/stage_000.gif)
 
-**25% thời gian huấn luyện** (66 khung hình; 6 s mô phỏng; uav_0: thành công)
+**25% thời gian huấn luyện** (65 khung hình; 6 s mô phỏng; uav_0: thành công)
 
 ![25% thời gian huấn luyện](gifs/stage_025.gif)
 
-**50%** (64 khung hình; 6 s mô phỏng; uav_0: thành công)
+**50%** (63 khung hình; 6 s mô phỏng; uav_0: thành công)
 
 ![50%](gifs/stage_050.gif)
 
-**kết thúc** (55 khung hình; 5 s mô phỏng; uav_0: thành công)
+**kết thúc** (58 khung hình; 5 s mô phỏng; uav_0: thành công)
 
 ![kết thúc](gifs/stage_100.gif)
 
@@ -82,7 +82,8 @@ class LandTask(Task):
         self._smooth_s = 0.0
 
     def set_progress(self, frac: float):
-        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.55) / 0.30))
+        """Two-stage smoothness curriculum: ramp stability/centering penalties smoothly from frac=0.45 to 0.85."""
+        self._smooth_s = max(0.0, min(1.0, (float(frac) - 0.45) / 0.40))
 
     def bind(self, env):
         super().bind(env)
@@ -105,7 +106,13 @@ class LandTask(Task):
         self._range = env.sensor_cfg.pad_range
 
     def obs_spec(self):
-        return {"pad_est": _spec((3,), -1.5, 1.5), "pad_close": _spec((3,), -1.0, 1.0), "pad_known": _spec((1,), 0.0, 1.0), "prev_action": _spec((4,), -1.0, 1.0), "motion_hist": _spec((self.c.hist_len * 10,), -3.0, 3.0)}
+        return {
+            "pad_est": _spec((3,), -1.5, 1.5),
+            "pad_close": _spec((3,), -1.0, 1.0),
+            "pad_known": _spec((1,), 0.0, 1.0),
+            "prev_action": _spec((4,), -1.0, 1.0),
+            "motion_hist": _spec((self.c.hist_len * 10,), -3.0, 3.0),
+        }
 
     def reset(self, mask):
         env, c = self.env, self.c
@@ -169,7 +176,13 @@ class LandTask(Task):
         self._trunk_c, self._crown_c = sim.world.clearance(sim.pos[..., 0], sim.pos[..., 1], sim.pos[..., 2])
 
     def observe(self):
-        return {"pad_est": self.tracker.rel_body(self._range), "pad_close": self.tracker.rel_body_close(self.c.pad_close_scale), "pad_known": self.tracker.known[..., None].float(), "prev_action": self.env.last_action, "motion_hist": self.hist.flatten(2)}
+        return {
+            "pad_est": self.tracker.rel_body(self._range),
+            "pad_close": self.tracker.rel_body_close(self.c.pad_close_scale),
+            "pad_known": self.tracker.known[..., None].float(),
+            "prev_action": self.env.last_action,
+            "motion_hist": self.hist.flatten(2),
+        }
 
     def update(self, collided, live):
         c = self.c
@@ -205,19 +218,25 @@ class LandTask(Task):
         tilt2 = env.sim.pitch.pow(2) + env.sim.roll.pow(2)
         near_pad = ((self.agl < 3.0) & (self.dh < 4.0)).float()
         tilt_pen = tilt2 * near_pad
-        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.0)
-        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.5)
+        term_zone = ((self.agl < 3.5) & (self.dh < 3.0)).float()
+        on_pad_zone = ((self.agl < 3.5) & (self.dh < 1.0)).float()
+        act_mag_term = env.raw_action[..., :3].pow(2).sum(dim=-1).clamp(max=3.0) * on_pad_zone
+        near_pad_fast = (self._vh - 3.0).clamp(min=0.0, max=4.0) * ((self.dh < 5.0) & (self.agl < 5.0)).float()
+        near_trunk = (c.tree_trunk_margin - self._trunk_c).clamp(min=0.0, max=1.4)
+        near_crown = (c.tree_crown_margin - self._crown_c).clamp(min=0.0, max=0.6)
         tree_pen = near_trunk + near_crown
         center = (1.0 - self.dh / c.pad_r).clamp(min=0.0) * self._landed.float()
         return (
             prog
             - c.w_vspeed * too_fast_v
             - c.w_hspeed * too_fast_h
+            - c.w_near_pad_speed * near_pad_fast
             - c.w_offpad_low * offpad_low
             - lerp(c.w_center_approach, c.w_center_approach_final) * center_funnel
-            - lerp(c.w_action_rate, c.w_action_rate_final) * da
-            - lerp(c.w_att_rate, c.w_att_rate_final) * att_rate
-            - lerp(c.w_yaw_rate, c.w_yaw_rate_final) * yaw_pen
+            - (lerp(c.w_action_rate, c.w_action_rate_final) + s * c.w_term_action_rate_final * term_zone) * da
+            - (lerp(c.w_att_rate, c.w_att_rate_final) + s * c.w_term_att_rate_final * term_zone) * att_rate
+            - (lerp(c.w_yaw_rate, c.w_yaw_rate_final) + s * c.w_term_yaw_rate_final * term_zone) * yaw_pen
+            - (s * c.w_term_act_mag_final) * act_mag_term
             - lerp(c.w_tilt, c.w_tilt_final) * tilt_pen
             - (s * c.w_cruise_tilt_final) * tilt2
             - c.w_tree_clear * tree_pen

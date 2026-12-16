@@ -15,7 +15,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 HP = dict(gamma=0.99, lam=0.95, lr=3e-4, lr_final=0.05, lr_schedule="cosine", epochs=4, minibatches=4, clip=0.2, ent=0.0, vf=0.5, max_grad=0.5,
-          horizon=64, hidden=(256, 256), init_log_std=-0.5, min_log_std=-2.5, max_log_std=-0.35, end_max_log_std=-1.5, std_anneal=True,
+          horizon=64, hidden=(256, 256), init_log_std=-0.5, min_log_std=-3.0, max_log_std=-0.35, end_max_log_std=-2.3, std_anneal=True,
           squash=True, norm_obs=True, norm_rew=True, clip_v=True, target_kl=0.03)
 
 

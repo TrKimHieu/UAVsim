@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.4.0 (nhánh `feat/landing-stability-p3`)
+## 0.4.1 (nhánh `feat/land-v0.4.1`)
+- Giảm rung lắc pha hạ cánh cuối và mở rộng góc quét `lidar3d` cho `LandTask` (chi tiết benchmark tại `docs/IMPROVEMENTS.md`):
+  - **Lọc định vị & Lidar 3D (`uavsim/mission.py`, `experiments/missions.py`)**: nâng cấp `PadTracker` dùng lọc trung bình tích lũy (`α = max(1/N, 0.05)`) triệt nhiễu tĩnh khi đến gần bãi đáp; nâng `lidar3d` lên 3 vòng `24×3 = 72` tia (`-12°/0°/+12°`, `obs_dim = 110`).
+  - **Làm mượt pha hạ cánh cuối (`uavsim/mission.py`, `experiments/missions.py`, `uavsim/rl/ppo.py`)**: siết `tau_att = 0.22 s`, `tau_cmd = 0.11 s`, `action_slew = 0.14`, `yaw_rate_max = 0.55`; thêm phạt giảm tốc trước bãi (`w_near_pad_speed = 0.10`), phạt rung/xoay yaw riêng cho vùng hạ cánh cuối (`agl < 3.5 m`, `dh < 3 m`), tăng biên an toàn thân cây (`2.0 m`, `w_tree_clear = 0.25`), và hạ `end_max_log_std = -2.3`.
+  - **Kết quả & Tài liệu (`models/land_stage100.pt`, `reports/task2_land`, `README.md`)**: `land_p5_s0` đạt `att_rate = 42.2 °/s` (pha hạ cánh cuối `35.7 °/s`), `yaw_rate = 11.4 °/s` (pha cuối `8.1 °/s`), thành công `91.41%`, va chạm `7.03%`, sai số tâm `0.34 m`.
+
+## 0.4.0 (nhánh `feat/land-v0.4.0`)
 - Nâng cấp ổn định bay, né vật cản và thuật toán PPO cho `LandTask` (xem chi tiết thông số, benchmark và hạn chế tại `docs/IMPROVEMENTS.md`):
   - **Vật lý & Điều khiển (`uavsim/config.py`, `uavsim/sim.py`, `uavsim/env.py`)**: thêm trễ thái độ `tau_att`, bộ lọc lệnh `tau_cmd`, giới hạn tốc độ đổi lệnh `action_slew`, và khâu tích phân PI bù gió `k_vel_i` (giữ mặc định `0.0` cho các task khác để tương thích ngược).
   - **Cảm biến & Nhiệm vụ (`uavsim/sensors.py`, `uavsim/mission.py`, `experiments/missions.py`)**: lọc EMA cho `PadTracker`, thêm `pad_close`, `prev_action`, `motion_hist`, gắn `lidar3d` lọc bỏ mặt đất (`lidar3d_obstacles_only=True`), và giáo trình 2 pha mượt hóa + căn tâm (`LandTask.set_progress`).

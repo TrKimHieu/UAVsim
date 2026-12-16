@@ -42,7 +42,7 @@ Vận tốc ngang bám lệnh bậc nhất (hằng số thời gian 0,25 s) và 
 | Khoá | Shape | Ý nghĩa | Giới hạn |
 |---|---|---|---|
 | `proprio` | (7,) | vận tốc trong hệ thân `vx, vy, vz` (m/s) · góc `pitch, roll` (rad) · độ cao so với đất (m) · tốc độ yaw (rad/s) | `vx, vy` ±40 · `vz` ±20 · nghiêng ±1,6 · độ cao -50…400 · yaw ±10 |
-| `pad_est` | (3,) | vị trí **lần gần nhất phát hiện** bãi đáp trong hệ thân (lọc EMA α = 0,35), chia 40 m; 0 nếu chưa phát hiện | ±1,5 |
+| `pad_est` | (3,) | vị trí **lần gần nhất phát hiện** bãi đáp trong hệ thân (lọc trung bình tích lũy `α = max(1/N, 0,05)`, trần `0,35`), chia 40 m; 0 nếu chưa phát hiện | ±1,5 |
 | `pad_close` | (3,) | `tanh(rel_body / 5 m)`: vị trí bãi đáp trong hệ thân nén phi tuyến để tăng độ phân giải khi ở gần | ±1 |
 | `pad_known` | (1,) | 1 nếu đã từng phát hiện bãi đáp trong episode này | 0…1 |
 | `prev_action` | (4,) | lệnh hành động ở bước ngay trước đó (0 ở bước đầu) | ±1 |
@@ -53,7 +53,7 @@ Vận tốc ngang bám lệnh bậc nhất (hằng số thời gian 0,25 s) và 
 
 Cảm biến bãi đáp là bộ phát hiện **lý tưởng hoá**, không phải xử lý ảnh: nón nhìn trước-xuống (nửa góc 65°, nghiêng xuống 35°, tầm 40 m, 10 Hz), bị thân cây và tán cây che, nhiễu vị trí σ = 0,15 m mỗi trục. Ngay sau `reset`, `pad_est` còn bằng 0 và `pad_known` bằng 0 cho tới bước đầu tiên.
 
-Bộ huấn luyện trong `experiments/missions.py` đưa `proprio`, `pad_est`, `pad_close`, `pad_known`, `prev_action`, `motion_hist`, `lidar3d` (70 số; trong đó `lidar3d` 2 vòng 16×2 tia chỉ giữ thân cây và tán cây, bỏ mặt đất) vào mạng. Camera tổng hợp, IMU, GNSS... có trong sim (`sensors=(...)`) nhưng bài này không dùng.
+Bộ huấn luyện trong `experiments/missions.py` đưa `proprio`, `pad_est`, `pad_close`, `pad_known`, `prev_action`, `motion_hist`, `lidar3d` (110 số; trong đó `lidar3d` 3 vòng 24×3 tia góc nâng `-12/0/+12°` chỉ giữ thân cây và tán cây, bỏ mặt đất) vào mạng. Camera tổng hợp, IMU, GNSS... có trong sim (`sensors=(...)`) nhưng bài này không dùng.
 
 ## Rewards
 
@@ -61,9 +61,9 @@ Tổng của các thành phần, tính mỗi bước điều khiển:
 
 - **tiến gần bãi đáp:** mức giảm khoảng cách 3D tới điểm cách mặt bãi 0,3 m (dương khi lại gần, âm khi ra xa);
 - **phạt thời gian:** `-0,04` mỗi bước ở giai đoạn đầu, giảm dần xuống `-0,015` ở cuối quá trình huấn luyện;
-- **phạt hạ hoặc bay ngang quá nhanh sát đất** (khi độ cao < 3 m): `-0,20 × (tốc độ xuống - 2 m/s)` và `-0,25 × (tốc độ ngang - 1,2 m/s)`;
+- **phạt hạ hoặc bay ngang quá nhanh sát đất** (khi độ cao < 3 m): `-0,20 × (tốc độ xuống - 2 m/s)` và `-0,25 × (tốc độ ngang - 1,2 m/s)`; kèm giảm tốc êm khi vào gần bãi (`dh < 5 m`, `agl < 5 m`: `-0,10 × (tốc độ ngang - 3 m/s)`);
 - **phạt bay thấp lệch bãi và kéo vào tâm:** `-0,05 × (2,5 - độ cao)` khi lệch khỏi bán kính 2 m, kèm phễu căn tâm tăng dần từ `0,02` lên `0,06`;
-- **phạt giữ chuyển động mượt và tránh cây:** phạt đổi lệnh (`0,05 → 0,18`), tốc độ góc nghiêng (`0,005 → 0,030`), tốc độ yaw (`0,02 → 0,10`), góc nghiêng sát bãi (`0,03 → 0,10`), góc nghiêng khi bay (`0 → 0,03`) và khoảng cách quá gần thân/tán cây (`0,10`);
+- **phạt giữ chuyển động mượt và tránh cây:** phạt đổi lệnh (`0,06 → 0,28`), tốc độ góc nghiêng (`0,008 → 0,060`), tốc độ yaw (`0,025 → 0,160`), góc nghiêng sát bãi (`0,04 → 0,14`), góc nghiêng khi bay (`0 → 0,08`), cộng thêm phạt riêng vùng hạ cánh cuối (`agl < 3,5 m`, `dh < 3 m`) để dập rung/xoay yaw khi chạm đất, và phạt khoảng cách quá gần thân cây (`< 2,0 m`) / tán cây (`< 1,25`) với trọng số `0,25`;
 - **+25** khi hạ cánh thành công, kèm tối đa **+8** thưởng căn tâm theo mức gần tâm bãi đáp;
 - **-12** khi thất bại lúc chạm đất hoặc khi va chạm.
 
@@ -112,19 +112,21 @@ Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang n
 
 ## Version History
 
+- **0.4.1**: lọc trung bình tích lũy cho `PadTracker`, phạt êm riêng vùng hạ cánh cuối (`agl < 3,5 m`), `lidar3d` 3 vòng `24×3 = 72` tia (`obs_dim = 110`), `tau_att = 0,22 s`, `tau_cmd = 0,11 s`, `action_slew = 0,14`, và `end_max_log_std = -2,3`. Xem [CHANGELOG.md](CHANGELOG.md).
+- **0.4.0**: thêm `pad_close`, `prev_action`, `motion_hist`, `lidar3d` lọc mặt đất, bộ lọc điều khiển, giáo trình 2 pha và cập nhật PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **v0** (uavsim 0.3.0): bản đầu của `UAVLand-v0`; repo thu về một nhiệm vụ hạ cánh. Xem [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Kết quả tham chiếu
 
-Một lần huấn luyện (1 hạt giống, 50,1 phút trên Colab Tesla T4, ≈ 3,47 triệu bước), đánh giá 128 episode trên thế giới đánh giá cố định, chính sách tất định:
+Một lần huấn luyện (1 hạt giống, 50,2 phút trên Colab Tesla T4, ≈ 3,87 triệu bước), đánh giá 128 episode trên thế giới đánh giá cố định, chính sách tất định:
 
-| | Thành công | Va chạm | Sai số tâm |
-|---|---|---|---|
-| **PPO (checkpoint [`models/land_stage100.pt`](models/land_stage100.pt))** | **94,5%** | **4,7%** | 0,2 m |
-| Script viết tay (`scripted_lander`) | 81,2% | 14,8% | 0,2 m |
-| Ngẫu nhiên | 0% | 85,2% | – |
+| | Thành công | Va chạm | Sai số tâm | Att rate |
+|---|---|---|---|---|
+| **PPO (checkpoint [`models/land_stage100.pt`](models/land_stage100.pt))** | **91,4%** | **7,0%** | 0,34 m | **42,2 °/s** |
+| Script viết tay (`scripted_lander`) | 71,1% | 26,6% | 0,17 m | 27,3 °/s |
+| Ngẫu nhiên | 0% | 88,3% | – | 64,5 °/s |
 
 Một hạt giống: chênh dưới ~7 điểm là nhiễu. Báo cáo đầy đủ: [`reports/task2_land/report.md`](reports/task2_land/report.md).
 
@@ -169,7 +171,7 @@ tests/               kiểm chứng với nghiệm giải tích (vật lý) và 
 
 ## Giới hạn
 
-- Kết quả hiện có ở mức huấn luyện thử: một hạt giống, 40 phút. Muốn có sai số hãy chạy nhiều hạt giống ([docs/KAGGLE.md](docs/KAGGLE.md), mục 4).
+- Kết quả hiện có ở mức huấn luyện thử: một hạt giống, 50,2 phút. Muốn có sai số hãy chạy nhiều hạt giống ([docs/KAGGLE.md](docs/KAGGLE.md), mục 4).
 - Hằng số vật lý (`k_vel`, `v_max`, kéo cản...) và cảm biến là giá trị điển hình, **chưa hiệu chỉnh trên máy thật**: `uavsim/calibrate.py` đã kiểm chứng trên dữ liệu do chính sim sinh, repo chưa có nhật ký bay thật.
 - Vật lý đơn giản: yaw đổi tức thời theo lệnh, không có động lực rotor, ground effect; Euler tường minh (sai số vài % ở dt = 20 ms); chạm đất không nảy, không ma sát.
 - Cảm biến bãi đáp là bộ phát hiện lý tưởng hoá; rừng là thân trụ + tán elipsoid, va chạm với tán chỉ báo cờ.

@@ -11,7 +11,9 @@ Tài liệu này ghi lại toàn bộ các thay đổi đã áp dụng lên `UAV
 | **Bản gốc (`land_s0`, commit `6639831`)** | Baseline PPO + `LandTask` ban đầu | Thành công `67.2%`, va chạm `10.2%`, lỗi hạ cánh `22.6%`, thời gian `7.4 s` |
 | **Ưu tiên 1 (`land_p1_s0`)** | Ổn định pha hạ cánh, lọc nhiễu `PadTracker`, thêm `pad_close`, `prev_action`, `tau_att` | Thành công **`89.8%`**, va chạm `10.2%`, lỗi hạ cánh **`0.0%`**, thời gian **`5.5 s`** |
 | **Ưu tiên 2 (`land_p2_s0..s2`)** | Giảm va chạm cây (`lidar2d` 24 tia + phạt khoảng cách cây), giảm rung lắc (`tau_cmd`, `w_att_rate`, `w_tilt`), bù gió (`k_vel_i` + `motion_hist`), nâng cấp PPO (`SquashedGaussian`, `RunningNorm`, `ReturnNorm`, clipped V-loss, KL early stop), đánh giá đa hạt giống (seed `0, 1, 2`) | **3-seed mean ± std (384 ep)**: Thành công **`93.75 ± 1.91%`** (đỉnh Seed 1: **`96.09%`**), va chạm **`5.73 ± 2.05%`**, lỗi hạ cánh **`0.26%`**, sai số tâm **`0.34 ± 0.07 m`**, thời gian **`4.76 ± 0.17 s`**, `att_rate = 114.2 °/s` |
-| **Ưu tiên 3 (`land_p3_s0`)** | Tối ưu toàn diện: `lidar3d` 2 vòng lọc bỏ mặt đất (`lidar3d_obstacles_only`), giới hạn tốc độ đổi lệnh (`action_slew = 0.25`, `yaw_rate_max = 0.8`), giáo trình 2 pha tự động tăng độ mượt & căn tâm (`set_progress`, `center_funnel`, `center_bonus = 8.0`), PPO giảm dần `max_log_std` (`-0.35 → -1.5`) + lịch `cosine LR`, train 50 phút (seed 0) | **Seed 0 (128 ep)**: Thành công **`94.53%`**, va chạm **`4.69%`**, lỗi hạ cánh **`0.00%`**, sai số tâm **`0.202 m`**, thời gian **`4.95 s`**, `action_rate = 0.321`, `att_rate = 78.7 °/s`, `yaw_rate = 11.5 °/s`, `tilt = 18.9°` |
+| **Ưu tiên 3 (`land_p3_s0`, v0.4.0)** | `lidar3d` 2 vòng lọc bỏ mặt đất (`32` tia), `action_slew = 0.25`, `yaw_rate_max = 0.8`, giáo trình 2 pha, `cosine LR`, `max_log_std: -0.35 → -1.5`, train 50 phút (seed 0) | **Seed 0 (128 ep)**: Thành công **`94.53%`**, va chạm **`4.69%`**, lỗi hạ cánh **`0.00%`**, sai số tâm **`0.202 m`**, thời gian **`4.95 s`**, `action_rate = 0.321`, `att_rate = 78.7 °/s`, `yaw_rate = 11.5 °/s`, `tilt = 18.9°` |
+| **Giai đoạn 4 (`land_p4_s0`)** | `lidar3d` 3 vòng (`20×3 = 60` tia, `-16/-1/+14°`), `tau_att = 0.20 s`, `tau_cmd = 0.10 s`, `action_slew = 0.15`, `yaw_rate_max = 0.6`, `w_near_pad_speed = 0.10`, nới đệm cây (`1.8 m`) | **Seed 0 (128 ep)**: Thành công **`96.09%`**, va chạm **`3.91%`**, hết giờ **`0.00%`**, sai số tâm **`0.352 m`**, thời gian **`4.96 s`**, `action_rate = 0.223`, `att_rate = 48.3 °/s`, `yaw_rate = 14.9 °/s`, `tilt = 16.5°` |
+| **Giai đoạn 5 (`land_p5_s0`, v0.4.1)** | `PadTracker` lọc trung bình tích lũy (`min_alpha = 0.05`), `lidar3d` 3 vòng (`24×3 = 72` tia, `obs_dim = 110`), phạt êm riêng vùng hạ cánh cuối (`agl < 3.5 m`, `dh < 3 m`), `tau_att = 0.22 s`, `tau_cmd = 0.11 s`, `action_slew = 0.14`, `end_max_log_std = -2.3` | **Seed 0 (128 ep)**: Thành công **`91.41%`**, va chạm **`7.03%`**, hết giờ **`0.00%`**, sai số tâm **`0.340 m`**, thời gian **`5.11 s`**, `action_rate = 0.210`, `att_rate = 42.2 °/s` (pha cuối **`35.7 °/s`**), `yaw_rate = 11.4 °/s` (pha cuối **`8.1 °/s`**), `tilt = 15.3°` |
 
 ---
 
@@ -132,7 +134,9 @@ Mỗi seed đánh giá tất định trên **128 episode thế giới mới** (`
 | Bản gốc (`land_s0`) | 67.2 | 10.2 | 22.6 | 7.36 | – | – | – | – | – |
 | Ưu tiên 1 (`land_p1_s0`) | 89.8 | 10.2 | 0.0 | 5.53 | – | – | – | – | – |
 | Ưu tiên 2 (`land_p2/s0`) | 91.41 | 8.59 | 0.00 | 4.62 | 0.255 | 0.529 | 110.0 | 29.0 | 23.9 |
-| **Ưu tiên 3 (`land_p3_s0`)** | **94.53** | **4.69** | **0.00** | **4.95** | **0.202** | **0.321** | **78.7** | **11.5** | **18.9** |
+| **Ưu tiên 3 (`land_p3_s0`, v0.4.0)** | 94.53 | 4.69 | 0.00 | 4.95 | 0.202 | 0.321 | 78.7 | 11.5 | 18.9 |
+| **Giai đoạn 4 (`land_p4_s0`)** | **96.09** | **3.91** | 0.00 | 4.96 | 0.352 | 0.223 | 48.3 | 14.9 | 16.5 |
+| **Giai đoạn 5 (`land_p5_s0`, v0.4.1)** | 91.41 | 7.03 | **0.00** | 5.11 | 0.340 | **0.210** | **42.2** | **11.4** | **15.3** |
 | `scripted_lander` (viết tay, trên env P3) | 81.25 | 14.84 | 3.91 | 8.93 | 0.161 | 0.050 | 33.5 | 4.8 | 14.2 |
 
 - Tất cả các chỉ số trên **Seed 0** đều cải thiện đồng thời: thành công tăng từ `91.41% → 94.53%`, va chạm giảm gần một nửa (`8.59% → 4.69%`), sai số tâm giảm xuống `20.2 cm`, tốc độ lắc yaw giảm `60%` (`29.0 → 11.5 °/s`), action rate giảm `39%` (`0.529 → 0.321`), độ rung góc nghiêng giảm `29%` (`110.0 → 78.7 °/s`), và `std` cuối train siết gọn về `0.224`.
@@ -147,7 +151,25 @@ Mỗi seed đánh giá tất định trên **128 episode thế giới mới** (`
 4. **Cảm biến & Sim2Real**:
    - Cảm biến `pad` (`Sensors._pad`) vẫn là bộ phát hiện hình học lý tưởng hóa (nhiễu Gaussian `0.15 m`), chưa phải phát hiện bãi đáp từ ảnh RGB của camera.
    - Chưa có Domain Randomization cho các tham số động lực học (`k_vel`, `k_drag`, `tau_att`, `tau_cmd`, `mass`).
-5. **Tương thích checkpoint cũ**: Checkpoint `models/land_stage100.pt` ở bản gốc (`obs_dim = 11`) không nạp trực tiếp vào cấu hình task `land` mới (`obs_dim = 70`, có `pad_close`, `prev_action`, `motion_hist`, `lidar3d`); cần dùng checkpoint mới hoặc quay lại nhánh `main` nếu muốn chạy model cũ.
+5. **Tương thích checkpoint**: Checkpoint `models/land_stage100.pt` trên nhánh `feat/land-v0.4.0` đã được cập nhật sang cấu hình mới (`obs_dim = 70`), không còn dùng cho cấu hình `obs_dim = 11` ở nhánh `main`.
+
+---
+
+## Hướng cải thiện tiếp theo cho bản 0.4.0
+
+Dựa trên kết quả `land_p3_s0` (94,53% thành công, 4,69% va chạm, `att_rate = 78,7 °/s`, `yaw_rate = 11,5 °/s`, sai số tâm `0,202 m`), các điểm có thể làm tiếp để tăng độ ổn định và độ tin cậy của chính bài toán `LandTask` (`8–25 m`) gồm:
+
+1. **Chạy đủ 3 hạt giống (`seed 0, 1, 2`) cho bản 0.4.0**:
+   - Dùng `experiments/run_seeds.py` để lấy trung bình và độ lệch chuẩn qua 384 episode đánh giá, thay vì mới có số liệu 1 seed (`seed 0`).
+2. **Giảm thêm độ rung thái độ và camera (`att_rate`: `78,7 °/s` → gần mức `33,5 °/s` của `scripted_lander`)**:
+   - Giảm nhẹ `v_max` hoặc giới hạn tốc độ ngang khi còn cách bãi đáp `< 4 m` (tránh bay lao nhanh rồi phanh gấp sát đất làm pitch/roll giật mạnh).
+   - Hoặc tách riêng gimbal 2 trục bù `pitch/roll` cho phần render camera onboard trong `uavsim/viz.py` mà không làm chậm phản ứng điều khiển bay.
+3. **Giảm nốt `4,69%` va chạm cây**:
+   - Thử bổ sung thêm 1 vòng tia `lidar3d` hướng lên nhẹ (ví dụ `+12°` hoặc `+15°`) hoặc tăng nhẹ tầm/mật độ tia ở bán cầu trước để UAV nhìn rõ tán cây chìa ra phía trên khi đổi hướng gấp.
+   - Tăng nhẹ phạt khoảng cách gần tán/thân cây ở giai đoạn 2 (`set_progress`) khi UAV vẫn đang ở độ cao có cây.
+4. **Thử nghiệm với cảm biến và vật lý gần thực tế hơn**:
+   - **Domain Randomization**: ngẫu nhiên hóa nhẹ các hằng số `k_vel`, `k_drag`, `tau_att`, `tau_cmd` theo từng episode để chính sách không phụ thuộc vào một bộ thông số cố định.
+   - **Cảm biến bãi đáp có trễ / mất khung hình (dropout) hoặc chuyển dần sang phát hiện từ ảnh**: thay thế dần cảm biến `pad` lý tưởng hóa bằng mô hình có xác suất mất dấu hoặc đầu vào thị giác (`camera`).
 
 ---
 
