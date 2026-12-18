@@ -9,23 +9,12 @@ import torch
 
 from uavsim import Cfg, UAVEnv
 from uavsim import policies as P
-from uavsim.mission import LandCfg, LandTask
+from uavsim.mission import LAND_ENV, LAND_EPISODE_S, LAND_PHYSICS, LAND_SENSOR_CFG, LandCfg, LandTask
 from uavsim.sensors import SensorCfg
 
 EVAL_WORLD_SEED = 777_000          # evaluation worlds are the same for every training seed and every method (see docs/SPEC.md, section 7)
 PROPRIO_SCALE = {"proprio": [10, 10, 5, 0.7, 0.7, 30, 2]}       # vx, vy, vz, pitch, roll, agl, yaw rate: bounds are too loose to normalise by
-SENSORS = replace(
-    SensorCfg(),
-    lidar2d_n=24,
-    lidar2d_range=(0.15, 16.0),
-    lidar3d_az=24,
-    lidar3d_el=(-16.0, 12.0, 3),
-    lidar3d_range=(0.15, 16.0),
-    lidar3d_obstacles_only=True,
-    lidar_dropout=0.0,
-    ray_trees=64,
-    ray_step=4.0,
-)   # 3-ring ground-filtered 3D lidar (24x3=72 rays, -16/-2/+12 deg, 16 m): 15 deg azimuth for trunks, -16 deg descent, +12 deg crowns
+SENSORS = LAND_SENSOR_CFG
 
 
 @dataclass
@@ -48,9 +37,9 @@ def _specs():
             "land", "Hạ cánh xuống bãi đáp trong tầm nhìn", 1,
             ["proprio", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
             {"agent": [0]},
-            dict(sensors=("pad", "lidar3d"), sensor_cfg=SENSORS, altitude_control=True, crash_on_ground=False),
-            dict(collision="slide", tau_att=0.18, tau_cmd=0.08, k_vel_i=1.0, action_slew=0.20, yaw_rate_max=0.75),
-            lambda: LandTask(LandCfg()), 40.0,
+            LAND_ENV,
+            LAND_PHYSICS,
+            lambda: LandTask(LandCfg()), LAND_EPISODE_S,
         ),
     }
 

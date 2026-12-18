@@ -6,11 +6,11 @@ Pads are not part of the world: each episode draws a flat, tree-free, open-sky s
 memorise where pads are. Observations beyond the sensors are explicit (`obs_spec`). Rewards use privileged distances for shaping only.
 """
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import torch
 
-from .sensors import rot
+from .sensors import SensorCfg, rot
 from .task import Task, _spec
 
 
@@ -157,6 +157,24 @@ def _need(env, sensor=None, altitude=None, slide=False, no_ground_crash=False):
 
 
 # ------------------------------------------------------------------ landing
+# The one landing setup: experiments/missions.py (training, evaluation) and gym.make("UAVLand-v0") both build the env from these.
+LAND_PHYSICS = dict(collision="slide", tau_att=0.18, tau_cmd=0.08, k_vel_i=1.0, action_slew=0.20, yaw_rate_max=0.75)       # Cfg overrides
+LAND_SENSOR_CFG = replace(
+    SensorCfg(),
+    lidar2d_n=24,
+    lidar2d_range=(0.15, 16.0),
+    lidar3d_az=24,
+    lidar3d_el=(-16.0, 12.0, 3),
+    lidar3d_range=(0.15, 16.0),
+    lidar3d_obstacles_only=True,
+    lidar_dropout=0.0,
+    ray_trees=64,
+    ray_step=4.0,
+)   # 3-ring ground-filtered 3D lidar (24x3=72 rays, -16/-2/+12 deg, 16 m): 15 deg azimuth for trunks, -16 deg descent, +12 deg crowns
+LAND_ENV = dict(sensors=("pad", "lidar3d"), sensor_cfg=LAND_SENSOR_CFG, altitude_control=True, crash_on_ground=False)     # UAVEnv kwargs
+LAND_EPISODE_S = 40.0
+
+
 @dataclass
 class LandCfg:
     start_dist: tuple = (8.0, 25.0)       # m, horizontal distance from the pad at the start

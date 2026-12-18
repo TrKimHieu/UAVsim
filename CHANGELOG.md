@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.4.2
+- Sửa: `gym.make("UAVLand-v0")` giờ dùng đúng môi trường huấn luyện (vật lý lọc lệnh, yaw 0,75 rad/s, cảm biến `pad` + `lidar3d`): cấu hình nằm một chỗ ở `uavsim/mission.py` (`LAND_PHYSICS`, `LAND_SENSOR_CFG`, `LAND_ENV`), `experiments/missions.py` dùng lại; có test so hai môi trường; checkpoint `models/land_stage100.pt` chạy trên `UAVLand-v0` (11/12 episode thành công trong kiểm tra nhanh).
 - Cải thiện đồng thời khả năng né cây và triệt dao động 5 Hz ở pha hạ cánh cuối cho `LandTask` (chi tiết benchmark tại `docs/IMPROVEMENTS.md`):
   - **Chẩn đoán đánh giá (`uavsim/env.py`, `uavsim/mission.py`, `experiments/missions.py`, `experiments/run.py`)**: mở rộng `evaluate()` và bảng `report.md` thêm phân rã lỗi (`hit_trunk`, `hit_crown`, `bad_touchdown`), độ êm riêng pha hạ cánh cuối `agl < 3.5 m` (`term_action_rate`, `term_att_rate_deg_s`, `term_yaw_rate_deg_s`), vận tốc chạm đất (`mean_touch_vh_m_s`, `mean_touch_vz_m_s`), và hoàn thiện cờ `--smoke`.
   - **Né cây linh hoạt & Proximity Lidar (`uavsim/rl/ppo.py`, `uavsim/mission.py`, `experiments/missions.py`)**: khôi phục độ nhanh nhẹn (`tau_att = 0.18 s`, `tau_cmd = 0.08 s`, `action_slew = 0.20`, `yaw_rate_max = 0.75`), mở lại vòng dưới `lidar3d` (`24×3 = 72` tia, `-16°/-2°/+12°`) kèm mã hoá proximity phi tuyến (`lidar_prox_scale = 3.5` trong `Encoder`), rào cản né cây lồi không bão hòa (`u + 2u²`), `crash_tree` tăng theo Pha 2 (`12 → 22`), và giảm 85% phạt mượt khi ở sát cây.

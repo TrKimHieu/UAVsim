@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Action Space** | `Box(-1.0, 1.0, (4,), float32)` |
-| **Observation Space** | `Dict` (`proprio` `(7,)`, `pad_est` `(3,)`, `pad_close` `(3,)`, `pad_known` `(1,)`, `prev_action` `(4,)`, `motion_hist` `(20,)`, `pad` `(3,)`, `pad_seen` `(1,)`, `neighbour` `(2,)`) |
+| **Observation Space** | `Dict` (`proprio` `(7,)`, `pad_est` `(3,)`, `pad_close` `(3,)`, `pad_known` `(1,)`, `prev_action` `(4,)`, `motion_hist` `(20,)`, `lidar3d` `(72,)`, `pad` `(3,)`, `pad_seen` `(1,)`, `neighbour` `(2,)`) |
 | **import** | `gymnasium.make("UAVLand-v0")` (sau `import uavsim`) |
 
 | Hạ cánh thành công (chính sách học được) |
@@ -30,7 +30,7 @@ Sim chạy theo lô trên PyTorch (CPU/GPU), nên có thể huấn luyện hàng
 |---|---|---|---|---|---|
 | 0 | vận tốc tiến (trục x của thân máy) | -1 | 1 | 8 m/s (tốc độ ngang bị chặn theo **chuẩn** ở 8 m/s) | m/s |
 | 1 | vận tốc sang trái (trục y của thân máy) | -1 | 1 | 8 m/s | m/s |
-| 2 | tốc độ quay yaw | -1 | 1 | 2 rad/s | rad/s |
+| 2 | tốc độ quay yaw | -1 | 1 | 0,75 rad/s (`yaw_rate_max`; mặc định của `Cfg` là 2 rad/s) | rad/s |
 | 3 | tốc độ lên (+) / xuống (-) | -1 | 1 | 3 m/s | m/s |
 
 Vận tốc ngang bám lệnh bậc nhất (hằng số thời gian 0,25 s) và gia tốc ngang bị chặn bởi góc nghiêng tối đa 35°. Một bước điều khiển = 5 bước vật lý (0,1 s, tức 10 Hz). UAV đã kết thúc episode thì treo lơ lửng, bỏ qua lệnh.
@@ -92,24 +92,24 @@ Mỗi lần reset: vận tốc 0; góc nghiêng 0; hướng mũi quay về phía
 import gymnasium as gym
 import uavsim
 
-env = gym.make("UAVLand-v0")                                    # mặc định: thế giới 200 m, đất rắn, cảm biến bãi đáp
+env = gym.make("UAVLand-v0")                                    # mặc định = đúng môi trường huấn luyện: thế giới 200 m, đất rắn, lọc lệnh, cảm biến bãi đáp + lidar3d
 env = gym.make("UAVLand-v0", render_mode="rgb_array")           # env.render() -> mảng (H, W, 3) uint8
 venv = gym.make_vec("UAVLand-v0", num_envs=64, vectorization_mode="vector_entry_point")   # N env, autoreset cùng bước (info["final_obs"])
 ```
 
 | Tham số | Mặc định | Mô tả |
 |---|---|---|
-| `cfg` | `Cfg(size=200, res=1.0, collision="slide")` | Mọi hằng số vật lý và thế giới (`uavsim/config.py`): kích thước, địa hình, mật độ cây `density_mean`, gió `wind_speed`, `gust_sigma`, giới hạn UAV `v_max`, `climb_max`, `tilt_max`... |
+| `cfg` | `Cfg(size=200, res=1.0, **LAND_PHYSICS)`: `collision="slide"`, `tau_att=0.18`, `tau_cmd=0.08`, `k_vel_i=1.0`, `action_slew=0.20`, `yaw_rate_max=0.75` | Thay `cfg` thì các giá trị này **không** còn áp dụng. Mọi hằng số vật lý và thế giới (`uavsim/config.py`): kích thước, địa hình, mật độ cây `density_mean`, gió `wind_speed`, `gust_sigma`, giới hạn UAV `v_max`, `climb_max`, `tilt_max`... |
 | `render_mode` | `None` | `"rgb_array"` (nhìn từ trên + camera onboard) hoặc `"human"` (cửa sổ matplotlib) |
 | `episode_s` | 40.0 | Giới hạn thời gian mỗi episode (s) |
-| `sensors` | `("pad",)` | Bộ cảm biến; thêm `"lidar2d"`, `"camera"`... để có thêm khoá quan sát |
+| `sensors`, `sensor_cfg` | `("pad", "lidar3d")`, `LAND_SENSOR_CFG` (72 tia, bỏ mặt đất, tầm 16 m) | Bộ cảm biến; thêm `"camera"`... để có thêm khoá quan sát. Bỏ `lidar3d` thì checkpoint kèm theo không chạy được |
 | `altitude_control` | `True` | Hành động 4 chiều (có lên/xuống). Phải `True` cho tác vụ này |
 | `crash_on_ground` | `False` | Chạm đất có tính là va chạm không. Phải `False` cho tác vụ này |
 
-Tham số của chính nhiệm vụ nằm ở `LandCfg` ([`uavsim/mission.py`](uavsim/mission.py)): `start_dist=(8, 25)`, `start_agl=(8, 14)`, `pad_r=2.0`, `touch_agl=0.65`, `max_hspeed=1.2`, `max_vspeed=2.0`, `bonus=25`, `center_bonus=12`, `soft_touch_bonus=4`, `crash=12` (`crash_tree_final=22`), `time_penalty=0.04 -> 0.015`. Đưa `LandCfg(...)` vào `LandTask(...)` rồi `UAVGymEnv(cfg, LandTask(...), sensors=("pad",), altitude_control=True, crash_on_ground=False)`.
+Tham số của chính nhiệm vụ nằm ở `LandCfg` ([`uavsim/mission.py`](uavsim/mission.py)): `start_dist=(8, 25)`, `start_agl=(8, 14)`, `pad_r=2.0`, `touch_agl=0.65`, `max_hspeed=1.2`, `max_vspeed=2.0`, `bonus=25`, `center_bonus=12`, `soft_touch_bonus=4`, `crash=12` (`crash_tree_final=22`), `time_penalty=0.04 -> 0.015`. Đưa `LandCfg(...)` vào `LandTask(...)` rồi `UAVGymEnv(Cfg(size=200.0, res=1.0, **LAND_PHYSICS), LandTask(...), **LAND_ENV)` (`LAND_PHYSICS`, `LAND_ENV` nằm trong `uavsim/mission.py`).
 
 `LandTask` đòi `collision="slide"` (đất là vật rắn), cảm biến `pad`, `altitude_control=True`, `crash_on_ground=False`; thiếu một trong số đó sẽ báo `ValueError` rõ ràng.
-Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang numpy) là `uavsim.UAVEnv`; cấu hình huấn luyện đầy đủ nằm ở `experiments/missions.py` (`build("land", device, envs, seed)`). Hỗ trợ cả PettingZoo (`uavsim.gym_api.UAVParallelEnv`), nhưng tác vụ này chỉ có một UAV.
+Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang numpy) là `uavsim.UAVEnv`; `experiments/missions.py` (`build("land", device, envs, seed)`) dùng cùng `LAND_PHYSICS` và `LAND_ENV` nên `gym.make("UAVLand-v0")` và huấn luyện luôn là một môi trường (có test). Hỗ trợ cả PettingZoo (`uavsim.gym_api.UAVParallelEnv`), nhưng tác vụ này chỉ có một UAV.
 
 ## Version History
 

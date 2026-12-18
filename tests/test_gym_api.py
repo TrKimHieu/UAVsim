@@ -196,3 +196,17 @@ def test_land_task_passes_the_checkers():
     assert np.array_equal(a, b)                                                     # same seed: same world, pad and spawn
     venv = gym.make_vec("UAVLand-v0", num_envs=4, vectorization_mode="vector_entry_point", cfg=cfg)
     venv.reset(seed=0); venv.step(venv.action_space.sample())
+
+
+def test_registered_land_env_is_the_training_env():
+    """gym.make("UAVLand-v0") must build exactly what experiments/run.py trains on, or a trained checkpoint cannot be used on it."""
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    from missions import SPECS, build
+    g = gym.make("UAVLand-v0").unwrapped.env
+    ref, spec = build("land", "cpu", 1, 0)
+    for k in ("size", "res", "collision", "tau_att", "tau_cmd", "k_vel_i", "action_slew", "yaw_rate_max"):
+        assert getattr(g.cfg, k) == getattr(ref.cfg, k), k
+    assert g.sensor_names == ref.sensor_names and g.sensor_cfg == ref.sensor_cfg and g.episode_s == ref.episode_s
+    assert g.obs_spec().keys() == ref.obs_spec().keys() and all(k in g.obs_spec() for k in SPECS["land"].keys)
+    assert {k: v["shape"] for k, v in g.obs_spec().items()} == {k: v["shape"] for k, v in ref.obs_spec().items()}

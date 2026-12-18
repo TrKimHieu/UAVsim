@@ -207,9 +207,10 @@ class UAVParallelEnv(ParallelEnv):
 
 
 def _land_defaults(cfg, kw):
-    """The landing setup of experiments/missions.py: 200 m world, solid ground, pad sensor, climb control, 40 s episodes."""
-    return cfg or Cfg(size=200.0, res=1.0, collision="slide"), {"sensors": ("pad",), "altitude_control": True, "crash_on_ground": False,
-                                                                 "episode_s": 40.0, **kw}
+    """The exact training setup (uavsim.mission.LAND_*, shared with experiments/missions.py): 200 m world, solid ground, smoothed command path,
+    pad sensor + ground-filtered lidar3d, climb control, 40 s episodes. A `cfg` you pass replaces the physics defaults."""
+    from .mission import LAND_ENV, LAND_EPISODE_S, LAND_PHYSICS
+    return cfg or Cfg(size=200.0, res=1.0, **LAND_PHYSICS), {**LAND_ENV, "episode_s": LAND_EPISODE_S, **kw}
 
 
 def make_land(cfg: Cfg | None = None, render_mode=None, **kw):
