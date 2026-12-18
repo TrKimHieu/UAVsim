@@ -121,6 +121,12 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 | **Observation Space** | Của `UAVLand-v0` cộng `pos` `(2,)` (x, y / nửa thế giới), `heading` `(2,)` (cos, sin yaw), `visited` `(400,)` (lưới 20×20 các ô đã quét: bộ nhớ bản đồ của UAV). `pad_est`, `pad_close`, `pad_known` bằng 0 cho tới khi thấy bãi |
 | **import** | `gymnasium.make("UAVSurveyLand-v0")` |
 
+| Quét rồi hạ cánh (mốc viết tay `scripted_survey_lander`, **không phải chính sách học được**) |
+|---|
+| ![](docs/media/survey_land.gif) |
+
+*Đường đỏ là quỹ đạo: bay quét từng làn song song cho tới khi cảm biến thấy bãi đáp (đĩa vàng chữ H), rồi bay thẳng tới và hạ xuống. Một episode thành công chọn từ nhiều seed, không đại diện cho tỉ lệ thành công (~14/16).*
+
 - **Quét**: một ô đất được tính là đã quét khi tâm ô nằm trong nón của cảm biến `pad` (cùng nón và tầm với bộ phát hiện; hình học thuần, không tính tán lá che). Mỗi ô mới trước khi thấy bãi: `+0,3`.
 - **Thưởng**: của `LandTask`, cộng `+0,3` mỗi ô mới (chỉ khi chưa biết bãi) và `+5` một lần lúc thấy bãi lần đầu. Thưởng tiến về bãi bị tắt cho tới khi thấy bãi (nếu không, nó trả công cho việc "biết" vị trí một bãi chưa thấy).
 - **Kết thúc**: như `UAVLand-v0` (thành công / va chạm); cắt cụt sau **180 s** (1800 bước).
