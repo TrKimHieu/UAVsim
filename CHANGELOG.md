@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+- Thêm tác vụ nâng cao **bay xa, khảo sát, rồi hạ cánh** (`UAVSurveyLand-v0`): `SurveyLandTask(LandTask)` trong `uavsim/mission.py` (UAV xuất phát ở độ cao hành trình 25-30 m, cách bãi đáp ≥ 55 m, bãi chưa biết; lưới khảo sát 20×20 bằng `Sensors.pad_footprint`; quan sát thêm `pos`, `heading`, `visited`; thưởng thêm `cover_gain`/`found_bonus`, thưởng tiến về bãi tắt tới khi thấy bãi), `SurveyLandCfg`, hằng số dùng chung `SURVEY_PHYSICS`, `SURVEY_EPISODE_S`.
+- `LandTask.reset` tách `_spawn(mask)` (cách đặt bãi + UAV) để tác vụ khảo sát thay; hành vi `LandTask` không đổi, checkpoint `models/land_stage100.pt` vẫn hợp lệ.
+- `uavsim/policies.py`: thêm `lawnmower` (quét boustrophedon, 1 UAV, giữ độ cao) và `scripted_survey_lander` (mốc giải được: ~14/16 thành công).
+- `experiments/missions.py`: spec `survey_land` (`--task survey_land`); `gym_api.py`: đăng ký `UAVSurveyLand-v0`; test mới trong `tests/test_mission.py`, `tests/test_gym_api.py`.
+- Chưa huấn luyện PPO cho tác vụ này.
+
 ## 0.4.2
 - Sửa: `gym.make("UAVLand-v0")` giờ dùng đúng môi trường huấn luyện (vật lý lọc lệnh, yaw 0,75 rad/s, cảm biến `pad` + `lidar3d`): cấu hình nằm một chỗ ở `uavsim/mission.py` (`LAND_PHYSICS`, `LAND_SENSOR_CFG`, `LAND_ENV`), `experiments/missions.py` dùng lại; có test so hai môi trường; checkpoint `models/land_stage100.pt` chạy trên `UAVLand-v0` (11/12 episode thành công trong kiểm tra nhanh).
 - Cải thiện đồng thời khả năng né cây và triệt dao động 5 Hz ở pha hạ cánh cuối cho `LandTask` (chi tiết benchmark tại `docs/IMPROVEMENTS.md`):

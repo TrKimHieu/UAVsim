@@ -49,6 +49,16 @@ Tham số `run.py` thường chỉnh:
 | `--out` | `outputs/exp/land` | Thư mục kết quả; trên Kaggle hãy đặt dưới `/kaggle/working/` |
 | `--device` | `cuda` nếu có | `cpu` để thử luồng chạy |
 
+### Tác vụ nâng cao: bay xa, khảo sát rồi hạ cánh
+
+Cùng các ô trên, đổi lệnh huấn luyện (tác vụ dài hơn: episode 180 s, nên cho nhiều thời gian hơn):
+
+```python
+!python experiments/run.py --task survey_land --minutes 120 --envs 256 --device cuda --seed 0 --out /kaggle/working/exp/survey_s0
+```
+
+Chưa có số liệu huấn luyện cho tác vụ này (chưa chạy trên Kaggle): đối chiếu với mốc viết tay `scripted_survey_lander` trong `report.md`. Không dùng `models/land_stage100.pt` cho nó (số chiều quan sát khác).
+
 ## 3. Lấy kết quả
 
 Mọi thứ nằm trong `--out`:

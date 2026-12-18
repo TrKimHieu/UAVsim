@@ -210,3 +210,19 @@ def test_registered_land_env_is_the_training_env():
     assert g.sensor_names == ref.sensor_names and g.sensor_cfg == ref.sensor_cfg and g.episode_s == ref.episode_s
     assert g.obs_spec().keys() == ref.obs_spec().keys() and all(k in g.obs_spec() for k in SPECS["land"].keys)
     assert {k: v["shape"] for k, v in g.obs_spec().items()} == {k: v["shape"] for k, v in ref.obs_spec().items()}
+
+
+def test_survey_land_env_passes_the_checkers_and_is_the_training_env():
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    from missions import SPECS, build
+    cfg = Cfg(size=100.0, res=1.0, relief=10.0, seed=3, density_mean=0.03, collision="slide", cruise_agl=(25.0, 30.0))
+    env = gym.make("UAVSurveyLand-v0", cfg=cfg)
+    check_env(env.unwrapped, skip_render_check=True)
+    assert {"pos", "heading", "visited", "pad_est"} <= set(env.observation_space.spaces)
+    gym.make_vec("UAVSurveyLand-v0", num_envs=2, vectorization_mode="vector_entry_point", cfg=cfg).reset(seed=0)
+    g = gym.make("UAVSurveyLand-v0").unwrapped.env
+    ref, spec = build("survey_land", "cpu", 1, 0)
+    for k in ("size", "res", "collision", "tau_att", "tau_cmd", "k_vel_i", "action_slew", "yaw_rate_max", "cruise_agl"):
+        assert getattr(g.cfg, k) == getattr(ref.cfg, k), k
+    assert g.sensor_cfg == ref.sensor_cfg and g.episode_s == ref.episode_s and all(k in g.obs_spec() for k in SPECS["survey_land"].keys)

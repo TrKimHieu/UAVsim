@@ -111,8 +111,26 @@ Tham số của chính nhiệm vụ nằm ở `LandCfg` ([`uavsim/mission.py`](u
 `LandTask` đòi `collision="slide"` (đất là vật rắn), cảm biến `pad`, `altitude_control=True`, `crash_on_ground=False`; thiếu một trong số đó sẽ báo `ValueError` rõ ràng.
 Môi trường gốc dạng torch theo lô (nhanh nhất, không chuyển sang numpy) là `uavsim.UAVEnv`; `experiments/missions.py` (`build("land", device, envs, seed)`) dùng cùng `LAND_PHYSICS` và `LAND_ENV` nên `gym.make("UAVLand-v0")` và huấn luyện luôn là một môi trường (có test). Hỗ trợ cả PettingZoo (`uavsim.gym_api.UAVParallelEnv`), nhưng tác vụ này chỉ có một UAV.
 
+## Bản nâng cao: bay xa, khảo sát, rồi hạ cánh (`UAVSurveyLand-v0`)
+
+Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**: nó xuất phát trên tán rừng (25-30 m so với mặt đất), cách bãi đáp **≥ 55 m** (thế giới 200 m), phải bay quét (coverage) cho tới khi cảm biến `pad` nhìn thấy bãi, rồi bay tới và hạ cánh. Điều kiện thành công, thưởng hạ cánh và hành động y hệt `UAVLand-v0`.
+
+| | |
+|---|---|
+| **Action Space** | `Box(-1.0, 1.0, (4,), float32)`, như `UAVLand-v0` |
+| **Observation Space** | Của `UAVLand-v0` cộng `pos` `(2,)` (x, y / nửa thế giới), `heading` `(2,)` (cos, sin yaw), `visited` `(400,)` (lưới 20×20 các ô đã quét: bộ nhớ bản đồ của UAV). `pad_est`, `pad_close`, `pad_known` bằng 0 cho tới khi thấy bãi |
+| **import** | `gymnasium.make("UAVSurveyLand-v0")` |
+
+- **Quét**: một ô đất được tính là đã quét khi tâm ô nằm trong nón của cảm biến `pad` (cùng nón và tầm với bộ phát hiện; hình học thuần, không tính tán lá che). Mỗi ô mới trước khi thấy bãi: `+0,3`.
+- **Thưởng**: của `LandTask`, cộng `+0,3` mỗi ô mới (chỉ khi chưa biết bãi) và `+5` một lần lúc thấy bãi lần đầu. Thưởng tiến về bãi bị tắt cho tới khi thấy bãi (nếu không, nó trả công cho việc "biết" vị trí một bãi chưa thấy).
+- **Kết thúc**: như `UAVLand-v0` (thành công / va chạm); cắt cụt sau **180 s** (1800 bước).
+- **Tham số**: `SurveyLandCfg` (`grid=20`, `min_pad_dist=55`, `cover_gain=0,3`, `found_bonus=5`, kế thừa `LandCfg`); vật lý `SURVEY_PHYSICS` = `LAND_PHYSICS` + `cruise_agl=(25, 30)`. `gym.make("UAVSurveyLand-v0")` và `experiments/run.py --task survey_land` là cùng một môi trường (có test).
+- **Chạy**: `python experiments/run.py --task survey_land --minutes 90 --envs 256 --device cuda`.
+- **Mốc tham chiếu** (`policies.scripted_survey_lander`: quét lawnmower rồi hạ trong hình nón quanh bãi, dùng vị trí thật của chính nó, không phải bộ học): 14/16 episode thành công trên `EVAL_WORLD_SEED`, chứng tỏ bài giải được; thấy bãi lần đầu sau ~81 s. **Chưa có chính sách PPO huấn luyện cho tác vụ này** (chưa huấn luyện trên Kaggle), thưởng chưa được chỉnh; `models/land_stage100.pt` thuộc `UAVLand-v0`, không dùng cho môi trường này (khác số chiều quan sát).
+
 ## Version History
 
+- **0.5.0**: thêm `UAVSurveyLand-v0` / `SurveyLandTask` (bay xa, khảo sát lưới 20×20, thấy bãi rồi hạ cánh), `policies.lawnmower` + `scripted_survey_lander`, spec `survey_land`. `UAVLand-v0` không đổi.
 - **0.4.2**: tách linh hoạt né cây (`tau_att = 0,18 s`, `tau_cmd = 0,08 s`, `action_slew = 0,20`, `yaw_rate_max = 0,75`) với phạt mượt `obstacle-aware`/`phase-aware`, mã hoá proximity phi tuyến cho `lidar3d` (`-16/-2/+12°`), rào cản né cây lồi không bão hòa + `crash_tree: 12 → 22`, phễu giảm tốc mềm theo độ cao + trung bình tích lũy thật cho `PadTracker`, lịch `std_anneal` 2 pha và điều chuẩn mượt chính sách CAPS trong PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.1**: lọc trung bình tích lũy cho `PadTracker`, phạt êm riêng vùng hạ cánh cuối (`agl < 3,5 m`), `lidar3d` 3 vòng `24×3 = 72` tia (`obs_dim = 110`), `tau_att = 0,22 s`, `tau_cmd = 0,11 s`, `action_slew = 0,14`, và `end_max_log_std = -2,3`. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.0**: thêm `pad_close`, `prev_action`, `motion_hist`, `lidar3d` lọc mặt đất, bộ lọc điều khiển, giáo trình 2 pha và cập nhật PPO. Xem [CHANGELOG.md](CHANGELOG.md).

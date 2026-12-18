@@ -265,10 +265,27 @@ class LandTask(Task):
         }
 
     def reset(self, mask):
+        sim, m = self.env.sim, mask
+        pad, start, yaw = self._spawn(m)
+        sim.pads = torch.where(m[:, None, None], pad[:, None, :], sim.pads)
+        mm = m[:, None]
+        sim.pos = torch.where(mm[..., None], start, sim.pos)
+        sim.yaw = torch.where(mm, yaw, sim.yaw)
+        sim.vel = torch.where(mm[..., None], torch.zeros_like(sim.vel), sim.vel)
+        self.tracker.reset(m)
+        self._succ, self._touch, self._landed, self._crash, self._bad_touch = (a & ~mm for a in (self._succ, self._touch, self._landed, self._crash, self._bad_touch))
+        self._geometry()
+        self.prev3 = torch.where(mm, self.dist3, self.prev3)
+        self._pv = torch.where(mm[..., None], torch.zeros_like(self._pv), self._pv)
+        self.hist = torch.where(mm[..., None, None], torch.zeros_like(self.hist), self.hist)
+        self._prev_frame = torch.where(mm[..., None], self._kin_frame(), self._prev_frame)
+
+    def _spawn(self, m):
+        """New pad (E, 3), start positions (E, D, 3) and yaw (E, D) for the envs in `m` (reset keeps the other envs as they are).
+        Here: the pad is 8-25 m away and in clear view of the UAV."""
         env, c = self.env, self.c
         sim, w, cfg = env.sim, env.sim.world, env.cfg
         E, D = cfg.n_env, cfg.n_uav
-        m = mask
         pad = pick_spot(env, self.pool)
         start = sim.pos.clone()
         idx = m.nonzero().squeeze(1)
@@ -297,19 +314,8 @@ class LandTask(Task):
                 raise RuntimeError("could not place the UAV in view of a pad; lower the tree density")
             pad[idx] = pad_s
             start[idx, 0] = st
-        sim.pads = torch.where(m[:, None, None], pad[:, None, :], sim.pads)
         yaw = torch.atan2(pad[:, None, 1] - start[..., 1], pad[:, None, 0] - start[..., 0]) + (sim._rand(E, D) - 0.5) * 1.6   # facing the pad +-0.8 rad
-        mm = m[:, None]
-        sim.pos = torch.where(mm[..., None], start, sim.pos)
-        sim.yaw = torch.where(mm, yaw, sim.yaw)
-        sim.vel = torch.where(mm[..., None], torch.zeros_like(sim.vel), sim.vel)
-        self.tracker.reset(m)
-        self._succ, self._touch, self._landed, self._crash, self._bad_touch = (a & ~mm for a in (self._succ, self._touch, self._landed, self._crash, self._bad_touch))
-        self._geometry()
-        self.prev3 = torch.where(mm, self.dist3, self.prev3)
-        self._pv = torch.where(mm[..., None], torch.zeros_like(self._pv), self._pv)
-        self.hist = torch.where(mm[..., None, None], torch.zeros_like(self.hist), self.hist)
-        self._prev_frame = torch.where(mm[..., None], self._kin_frame(), self._prev_frame)
+        return pad, start, yaw
 
     def _kin_frame(self):
         sim, env = self.env.sim, self.env
@@ -432,3 +438,86 @@ class LandTask(Task):
 
     def markers(self):
         return {"pad": self.env.sim.pads[:, :1].expand(-1, self.env.cfg.n_uav, -1)}
+
+
+# ------------------------------------------------------------------ survey, then land
+SURVEY_PHYSICS = {**LAND_PHYSICS, "cruise_agl": (25.0, 30.0)}       # starts above the canopy, as far from the pad as the world allows
+SURVEY_EPISODE_S = 180.0
+
+
+@dataclass
+class SurveyLandCfg(LandCfg):
+    grid: int = 20                        # coverage grid: grid x grid cells over the domain
+    min_pad_dist: float = 55.0            # m, the pad is at least this far from the start (when the world has such a spot)
+    cover_gain: float = 0.3               # per newly surveyed cell, only while the pad is still unknown
+    found_bonus: float = 5.0              # once, when the pad is first detected
+
+
+class SurveyLandTask(LandTask):
+    """LandTask with the pad **out of sight**: the UAV starts above the canopy (Cfg.cruise_agl 25-30 m), at least `min_pad_dist` m from a pad
+    whose position it does not know, so it must survey the area (coverage), detect the pad with the forward-down pad sensor, fly to it and land
+    exactly as in LandTask (same success test, same terminal-landing reward). Needs altitude_control (the UAV owns its altitude).
+    A cell counts as surveyed when its centre lies in the pad sensor's cone (`Sensors.pad_footprint`, no occlusion), the same cone the detector uses.
+    obs: LandTask's + pos (2) own x, y / half-domain; heading (2) cos/sin yaw; visited (grid^2) the surveyed cells (the UAV's own memory of the map).
+    reward: LandTask's + cover_gain per new cell + found_bonus at the first detection. Until the pad is known the progress-to-pad term is zeroed
+    (it would pay for knowing where an unseen pad is)."""
+    name = "survey_land"
+
+    def __init__(self, cfg: SurveyLandCfg | None = None):
+        super().__init__(cfg or SurveyLandCfg())
+
+    def bind(self, env):
+        super().bind(env)
+        E, D, dev, g = env.cfg.n_env, env.cfg.n_uav, env.cfg.device, self.c.grid
+        ax = (torch.arange(g, device=dev) + 0.5) / g * env.cfg.size - env.cfg.size / 2
+        xy = torch.stack(torch.meshgrid(ax, ax, indexing="xy"), -1).reshape(1, g * g, 2).expand(E, -1, -1)      # cell centres, row = y, col = x
+        self.cells = torch.cat([xy, env.sim.world.ground(xy[..., 0], xy[..., 1])[0][..., None]], -1)            # (E, g^2, 3) on the ground
+        self.visited = torch.zeros(E, g, g, dtype=torch.bool, device=dev)
+        self.new_cells = torch.zeros(E, D, device=dev)
+        self._was_known = torch.zeros(E, D, dtype=torch.bool, device=dev)
+        self._found = torch.zeros(E, D, dtype=torch.bool, device=dev)
+        self.found_step = torch.full((E, D), -1, device=dev, dtype=torch.long)
+
+    def obs_spec(self):
+        return {**super().obs_spec(), "pos": _spec((2,), -1.0, 1.0), "heading": _spec((2,), -1.0, 1.0), "visited": _spec((self.c.grid ** 2,), 0.0, 1.0)}
+
+    def _spawn(self, m):
+        sim = self.env.sim                                                    # sim.reset already placed the UAV (random spot, cruise altitude)
+        pad = pick_spot(self.env, self.pool, avoid=sim.pos[:, 0, :2], avoid_dist=self.c.min_pad_dist)
+        return pad, sim.pos.clone(), sim.yaw.clone()
+
+    def _footprint(self):
+        """(E, D, g, g) bool: cells inside the pad-sensor cone right now."""
+        sim, g = self.env.sim, self.c.grid
+        self.env.sens.R = rot(sim.yaw, sim.pitch, sim.roll)                   # the sensors refresh R later; the cone needs the present heading
+        return self.env.sens.pad_footprint(self.cells).reshape(sim.pos.shape[0], sim.pos.shape[1], g, g)
+
+    def reset(self, mask):
+        super().reset(mask)
+        mm = mask[:, None]
+        self.visited = self.visited & ~mask[:, None, None]
+        self._was_known, self._found = self._was_known & ~mm, self._found & ~mm
+        self.found_step = torch.where(mm, torch.full_like(self.found_step, -1), self.found_step)
+        self.visited = self.visited | (self._footprint() & mask[:, None, None, None]).any(1)      # the start pose already surveys what is under the UAV
+
+    def observe(self):
+        env = self.env
+        o = super().observe()
+        o["pos"] = (env.sim.pos[..., :2] / (env.cfg.size / 2)).clamp(-1, 1)
+        o["heading"] = torch.stack([torch.cos(env.sim.yaw), torch.sin(env.sim.yaw)], -1)
+        o["visited"] = self.visited.float().flatten(1)[:, None, :].expand(-1, env.cfg.n_uav, -1)
+        return o
+
+    def update(self, collided, live):
+        self._was_known = self.tracker.known.clone()
+        fp = self._footprint() & live[..., None, None]
+        self.new_cells = (fp & ~self.visited[:, None]).flatten(2).sum(-1).float()
+        self.visited = self.visited | fp.any(1)
+        super().update(collided, live)
+        self._found = self.tracker.known & ~self._was_known
+        self.found_step = torch.where(self._found & (self.found_step < 0), self.env.steps[:, None].expand_as(self.found_step), self.found_step)
+
+    def reward(self):
+        c, unknown = self.c, ~self._was_known
+        self.prev3 = torch.where(unknown, self.dist3, self.prev3)             # progress to an unseen pad is not rewarded
+        return super().reward() + c.cover_gain * self.new_cells * unknown + c.found_bonus * self._found

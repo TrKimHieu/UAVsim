@@ -4,7 +4,7 @@
   UAVVectorEnv    gymnasium.vector.VectorEnv  N envs of one UAV each, same-step autoreset (info["final_obs"], info["_final_obs"] mask)
   UAVParallelEnv  pettingzoo.ParallelEnv    D UAVs in one env as agents "uav_0".."uav_{D-1}"; finished agents leave `agents`
 
-Registered ids (when gymnasium is installed): "UAVLand-v0" (the landing task) and "UAVForest-v0" (task-less, PointGoal by default), and for gym.make_vec the same id. Everything is deterministic given
+Registered ids (when gymnasium is installed): "UAVLand-v0" (the landing task), "UAVSurveyLand-v0" (survey far away, then land) and "UAVForest-v0" (task-less, PointGoal by default), and for gym.make_vec the same id. Everything is deterministic given
 reset(seed=...) (same spawns, goals, wind, sensor noise); the world is fixed per instance, options={"world_seed": s} rebuilds it.
 """
 from dataclasses import replace
@@ -206,11 +206,13 @@ class UAVParallelEnv(ParallelEnv):
         pass
 
 
-def _land_defaults(cfg, kw):
-    """The exact training setup (uavsim.mission.LAND_*, shared with experiments/missions.py): 200 m world, solid ground, smoothed command path,
-    pad sensor + ground-filtered lidar3d, climb control, 40 s episodes. A `cfg` you pass replaces the physics defaults."""
-    from .mission import LAND_ENV, LAND_EPISODE_S, LAND_PHYSICS
-    return cfg or Cfg(size=200.0, res=1.0, **LAND_PHYSICS), {**LAND_ENV, "episode_s": LAND_EPISODE_S, **kw}
+def _land_defaults(cfg, kw, survey=False):
+    """The exact training setup (uavsim.mission.LAND_* / SURVEY_*, shared with experiments/missions.py): 200 m world, solid ground, smoothed command
+    path, pad sensor + ground-filtered lidar3d, climb control. `survey`: start far above the canopy with the pad unseen (SurveyLandTask).
+    A `cfg` you pass replaces the physics defaults."""
+    from .mission import LAND_ENV, LAND_EPISODE_S, LAND_PHYSICS, SURVEY_EPISODE_S, SURVEY_PHYSICS
+    phys, ep = (SURVEY_PHYSICS, SURVEY_EPISODE_S) if survey else (LAND_PHYSICS, LAND_EPISODE_S)
+    return cfg or Cfg(size=200.0, res=1.0, **phys), {**LAND_ENV, "episode_s": ep, **kw}
 
 
 def make_land(cfg: Cfg | None = None, render_mode=None, **kw):
@@ -225,8 +227,21 @@ def make_land_vec(cfg: Cfg | None = None, num_envs: int = 8, render_mode=None, *
     return UAVVectorEnv(cfg, num_envs, LandTask(), render_mode, **kw)
 
 
+def make_survey_land(cfg: Cfg | None = None, render_mode=None, **kw):
+    from .mission import SurveyLandTask
+    cfg, kw = _land_defaults(cfg, kw, survey=True)
+    return UAVGymEnv(cfg, SurveyLandTask(), render_mode, **kw)
+
+
+def make_survey_land_vec(cfg: Cfg | None = None, num_envs: int = 8, render_mode=None, **kw):
+    from .mission import SurveyLandTask
+    cfg, kw = _land_defaults(cfg, kw, survey=True)
+    return UAVVectorEnv(cfg, num_envs, SurveyLandTask(), render_mode, **kw)
+
+
 def register():
     gym.register(id="UAVLand-v0", entry_point="uavsim.gym_api:make_land", vector_entry_point="uavsim.gym_api:make_land_vec")
+    gym.register(id="UAVSurveyLand-v0", entry_point="uavsim.gym_api:make_survey_land", vector_entry_point="uavsim.gym_api:make_survey_land_vec")
     gym.register(id="UAVForest-v0", entry_point="uavsim.gym_api:UAVGymEnv", vector_entry_point="uavsim.gym_api:UAVVectorEnv")
 
 

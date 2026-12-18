@@ -9,7 +9,7 @@ import torch
 from test_sensors import BASE, tree_world
 from uavsim import Cfg, Sim
 from uavsim.env import UAVEnv
-from uavsim.mission import LandCfg, LandTask
+from uavsim.mission import LandCfg, LandTask, SURVEY_PHYSICS, SurveyLandCfg, SurveyLandTask
 from uavsim.sensors import SensorCfg, Sensors
 
 FLAT = replace(BASE, size=100.0, res=1.0, n_env=1, n_uav=1, seed=2)
@@ -174,3 +174,44 @@ def test_evaluate_reports_failure_breakdown_and_terminal_metrics():
               "term_action_rate", "term_att_rate_deg_s", "term_yaw_rate_deg_s"):
         assert k in a0, k
     assert a0["success"] > 0.5 and a0["mean_touch_vz_m_s"] is not None and a0["term_att_rate_deg_s"] is not None
+
+
+# ---------------------------------------------------------------- survey, then land
+SURVEY_CFG = replace(FLAT, n_env=8, density_mean=0.0, **{k: v for k, v in SURVEY_PHYSICS.items()})
+
+
+def survey_env(min_pad_dist=30.0):
+    task = SurveyLandTask(SurveyLandCfg(min_pad_dist=min_pad_dist))
+    return UAVEnv(SURVEY_CFG, task, sensors=("pad",), altitude_control=True, crash_on_ground=False, episode_s=120.0)
+
+
+def test_survey_spawn_is_far_from_an_unseen_pad():
+    env = survey_env(); obs, _ = env.reset(seed=0); t = env.task
+    d = (env.sim.pos[:, 0, :2] - env.sim.pads[:, 0, :2]).norm(dim=-1)
+    assert (d >= 30.0 - 1e-3).all(), d                                            # the pad is out of reach of a glance
+    assert (obs["proprio"][..., 5] > 20.0).all()                                  # starts at cruise altitude, above the canopy
+    assert (obs["pad_known"] == 0).all() and (obs["pad_est"] == 0).all()          # nothing leaks about the pad
+    assert obs["visited"].shape == (8, 1, 400) and 0 < t.visited.float().mean() < 0.2   # only the start footprint is surveyed
+
+
+def test_survey_coverage_only_grows_and_pays_only_before_detection():
+    env = survey_env(); env.reset(seed=1); t = env.task
+    prev = t.visited.float().flatten(1).sum(1)
+    for _ in range(120):
+        a = torch.zeros(8, 1, 4); a[..., 0] = 0.8; a[..., 2] = 0.3                # fly forward, turning: sweeps new ground
+        _, r, *_ = env.step(a)
+        cur = t.visited.float().flatten(1).sum(1)
+        assert (cur >= prev).all(); prev = cur
+    assert (prev > 0.04 * 400).all()
+    t._was_known[:] = True; t.new_cells[:] = 5.0; t._found[:] = False             # pad already known: surveying earns nothing
+    assert (t.reward() - SurveyLandTask.__mro__[1].reward(t)).abs().max() == 0
+
+
+def test_scripted_survey_pilot_finds_and_lands():
+    from uavsim.policies import scripted_survey_lander
+    env = survey_env(); obs, _ = env.reset(seed=0)
+    while env.outcomes["episodes"] < 8:
+        obs, *_ = env.step(scripted_survey_lander(obs, env))
+    o = env.outcomes
+    assert o["success"] / o["episodes"] >= 0.5, o                                 # solvable: sweep, detect, fly over, drop in
+    assert (env.task.found_step >= 0).any()
