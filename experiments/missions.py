@@ -2,7 +2,7 @@
 
   land   single agent, spawns at a random place in view of a pad, lands softly on it (altitude control, pad sensor)
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import torch
@@ -30,6 +30,7 @@ class Spec:
     make_task: object
     episode_s: float
     roles: dict = None          # group name -> human role
+    ppo_hp: dict = field(default_factory=dict)
 
 
 def _specs():
@@ -49,6 +50,11 @@ def _specs():
             LAND_ENV,
             SURVEY_PHYSICS,
             lambda: SurveyLandTask(SurveyLandCfg()), SURVEY_EPISODE_S,
+            ppo_hp=dict(ego_survey=True, dual_survey=True, gamma=0.995, horizon=128, minibatches=8, hidden=(256, 256),
+                        bc_policy="scripted_survey_lander", bc_rollouts=16, bc_epochs=8, bc_lr=1e-3, bc_noise=0.12,
+                        bc_log_std_s=-0.95, bc_log_std_l=-1.40, critic_warmup=6,
+                        lr=2.2e-4, lr_final=0.08, clip=0.18, target_kl=0.022, init_log_std=-0.95, max_log_std=-0.75,
+                        end_max_log_std=-2.35, std_anneal_start=0.50, caps_t=0.20, caps_s=0.14, caps_survey_scale=0.35),
         ),
     }
 

@@ -121,21 +121,31 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 | **Observation Space** | Của `UAVLand-v0` cộng `pos` `(2,)` (x, y / nửa thế giới), `heading` `(2,)` (cos, sin yaw), `visited` `(400,)` (lưới 20×20 các ô đã quét: bộ nhớ bản đồ của UAV). `pad_est`, `pad_close`, `pad_known` bằng 0 cho tới khi thấy bãi |
 | **import** | `gymnasium.make("UAVSurveyLand-v0")` |
 
-| Quét rồi hạ cánh (mốc viết tay `scripted_survey_lander`, **không phải chính sách học được**) |
+| Quét rồi hạ cánh (chính sách học được `models/survey_land_stage100.pt`) |
 |---|
 | ![](docs/media/survey_land.gif) |
 
-*Đường đỏ là quỹ đạo: bay quét từng làn song song cho tới khi cảm biến thấy bãi đáp (đĩa vàng chữ H), rồi bay thẳng tới và hạ xuống. Một episode thành công chọn từ nhiều seed, không đại diện cho tỉ lệ thành công (~14/16).*
+*Chính sách PPO + `DualActorCritic` đã huấn luyện (một episode thành công trên hạt giống đánh giá mới): bay quét từng làn trên tán rừng cho tới khi cảm biến `pad` phát hiện bãi đáp (đĩa vàng chữ H), bay thẳng trên tán tới tâm rồi hạ dọc êm xuống bãi.*
 
 - **Quét**: một ô đất được tính là đã quét khi tâm ô nằm trong nón của cảm biến `pad` (cùng nón và tầm với bộ phát hiện; hình học thuần, không tính tán lá che). Mỗi ô mới trước khi thấy bãi: `+0,3`.
-- **Thưởng**: của `LandTask`, cộng `+0,3` mỗi ô mới (chỉ khi chưa biết bãi) và `+5` một lần lúc thấy bãi lần đầu. Thưởng tiến về bãi bị tắt cho tới khi thấy bãi (nếu không, nó trả công cho việc "biết" vị trí một bãi chưa thấy).
+- **Thưởng**: giữ nguyên bản `v0.5.0` — thưởng của `LandTask`, cộng `+0,3` mỗi ô mới (chỉ khi chưa biết bãi) và `+5` một lần lúc thấy bãi lần đầu; thưởng tiến về bãi bị tắt cho tới khi thấy bãi (nếu không, nó trả công cho việc "biết" vị trí một bãi chưa thấy). Không thêm định hình thưởng phụ hay giáo trình spawn.
+- **Kiến trúc & Quy trình huấn luyện (`uavsim/rl/ppo.py`)**: `Encoder(ego_survey=True)` chuyển lưới `visited` (400 chiều hệ thế giới) sang đặc trưng tự tâm hệ thân gọn (`obs_dim = 213`: bản đồ chưa quét cục bộ 7×7 + toàn cục 5×5, vector biên gần nhất & trọng tâm, mật độ 8 hướng, 4 khoảng cách biên, `pad_est`/`pad_close` cân bằng chân trời); `DualActorCritic` tách hai nhánh actor-critic độc lập theo `obs["pad_known"]` kèm bộ chuẩn hóa riêng từng pha (`obs_norm` / `obs_norm_l`), khởi động bằng Behavior Cloning (`bc_warmstart` từ `scripted_survey_lander`, 16 rollout có nhiễu DART `σ = 0,12`, cân bằng 50/50 hai pha) → 6 vòng `critic_warmup` → PPO + CAPS bất đối xứng (`caps_t = 0,20`, `caps_s = 0,14`, `caps_survey_scale = 0,35` để nhánh quét linh hoạt mở rộng ra biên ngoài trong khi nhánh hạ cánh giữ trọn độ êm).
 - **Kết thúc**: như `UAVLand-v0` (thành công / va chạm); cắt cụt sau **180 s** (1800 bước).
 - **Tham số**: `SurveyLandCfg` (`grid=20`, `min_pad_dist=55`, `cover_gain=0,3`, `found_bonus=5`, kế thừa `LandCfg`); vật lý `SURVEY_PHYSICS` = `LAND_PHYSICS` + `cruise_agl=(25, 30)`. `gym.make("UAVSurveyLand-v0")` và `experiments/run.py --task survey_land` là cùng một môi trường (có test).
 - **Chạy**: `python experiments/run.py --task survey_land --minutes 90 --envs 256 --device cuda`.
-- **Mốc tham chiếu** (`policies.scripted_survey_lander`: quét lawnmower rồi hạ trong hình nón quanh bãi, dùng vị trí thật của chính nó, không phải bộ học): 14/16 episode thành công trên `EVAL_WORLD_SEED`, chứng tỏ bài giải được; thấy bãi lần đầu sau ~81 s. **Chưa có chính sách PPO huấn luyện cho tác vụ này** (chưa huấn luyện trên Kaggle), thưởng chưa được chỉnh; `models/land_stage100.pt` thuộc `UAVLand-v0`, không dùng cho môi trường này (khác số chiều quan sát).
+- **Kết quả tham chiếu** (`seed 0`, 5,0 phút BC + 90,0 phút PPO trên Colab Tesla T4, ≈ 8,85 triệu bước, đánh giá 128 episode trên `EVAL_WORLD_SEED = 777000`, chính sách tất định; báo cáo đầy đủ gồm cả 4 GIF giai đoạn `0/25/50/100%` tại [`reports/survey_land/report.md`](reports/survey_land/report.md)):
+
+| | Thành công | Va chạm | Hết giờ | Thời gian thấy bãi | Thời gian hoàn thành | Sai số tâm | Att rate (pha cuối) | Yaw rate (pha cuối) |
+|---|---|---|---|---|---|---|---|---|
+| **PPO + `DualActorCritic` ([`models/survey_land_stage100.pt`](models/survey_land_stage100.pt))** | **89,1%** | **5,5%** (`0,8%` thân, `4,7%` tán) | **5,5%** | **46,7 s** | **56,8 s** | **0,22 m** | 20,4 °/s (**10,0 °/s**) | 8,9 °/s (**1,7 °/s**) |
+| Script viết tay (`scripted_survey_lander`) | 67,2% | 23,4% (`0%` thân, `23,4%` tán) | 9,4% | 84,2 s | 102,0 s | 0,02 m | 6,8 °/s (0,2 °/s) | 4,8 °/s (0,0 °/s) |
+| Ngẫu nhiên | 0,0% | 50,0% | 49,2% | 94,9 s | – | – | 92,6 °/s (60,6 °/s) | 16,7 °/s (11,9 °/s) |
+
+Kiểm tra mở rộng **256 episode** (`--eval-batches 4`, cùng `EVAL_WORLD_SEED = 777000`): thành công **89,5%** (229/256), va chạm **5,1%** (**`0,0%` thân**, `5,1%` tán), chạm đất lỗi **0,0%** (0/256), hết giờ **5,5%**, thấy bãi sau **50,4 s**, hoàn thành **62,0 s**, độ phủ cuối **54,0%**, sai số tâm **0,20 m**, vận tốc chạm `vh = 0,15 m/s`, `vz = 1,12 m/s`, `term_action_rate = 0,045`, `att_rate = 20,4 °/s` (pha cuối **9,5 °/s** — êm hơn gấp 3,2 lần `UAVLand-v0`), `yaw_rate = 9,0 °/s` (pha cuối **1,7 °/s**). `models/land_stage100.pt` thuộc `UAVLand-v0` (110 chiều) không đổi và không dùng cho môi trường này.
 
 ## Version History
 
+- **0.5.1**: huấn luyện và tối ưu hoàn chỉnh `UAVSurveyLand-v0` trên **đúng môi trường và phần thưởng nguyên bản `v0.5.0`** (`uavsim/mission.py` không đổi: `cover_gain = 0,3`, `found_bonus = 5`, không định hình thưởng phụ) bằng `DualActorCritic` tách pha + `obs_norm_l`, `Encoder(ego_survey=True)` 213 chiều, BC warm-start từ `scripted_survey_lander` (DART `σ = 0,12`) → 6 vòng `critic_warmup` → PPO + CAPS bất đối xứng (`caps_survey_scale = 0,35`); checkpoint [`models/survey_land_stage100.pt`](models/survey_land_stage100.pt) đạt **89,1%** (128 ep) / **89,5%** (256 ep) thành công, **5,1–5,5%** va chạm (`0,0%` thân trên 256 ep), **0,0%** chạm đất lỗi (0/256), vượt `scripted_survey_lander` `+22%` và nhanh hơn ~40%, đồng thời đạt độ êm kỷ lục (`term_att_rate = 9,5–10,0 °/s`, `term_yaw_rate = 1,7 °/s`, `term_action_rate = 0,045`). `UAVLand-v0` và `models/land_stage100.pt` giữ nguyên.
 - **0.5.0**: thêm `UAVSurveyLand-v0` / `SurveyLandTask` (bay xa, khảo sát lưới 20×20, thấy bãi rồi hạ cánh), `policies.lawnmower` + `scripted_survey_lander`, spec `survey_land`. `UAVLand-v0` không đổi.
 - **0.4.2**: tách linh hoạt né cây (`tau_att = 0,18 s`, `tau_cmd = 0,08 s`, `action_slew = 0,20`, `yaw_rate_max = 0,75`) với phạt mượt `obstacle-aware`/`phase-aware`, mã hoá proximity phi tuyến cho `lidar3d` (`-16/-2/+12°`), rào cản né cây lồi không bão hòa + `crash_tree: 12 → 22`, phễu giảm tốc mềm theo độ cao + trung bình tích lũy thật cho `PadTracker`, lịch `std_anneal` 2 pha và điều chuẩn mượt chính sách CAPS trong PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.1**: lọc trung bình tích lũy cho `PadTracker`, phạt êm riêng vùng hạ cánh cuối (`agl < 3,5 m`), `lidar3d` 3 vòng `24×3 = 72` tia (`obs_dim = 110`), `tau_att = 0,22 s`, `tau_cmd = 0,11 s`, `action_slew = 0,14`, và `end_max_log_std = -2,3`. Xem [CHANGELOG.md](CHANGELOG.md).

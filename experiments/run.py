@@ -63,14 +63,16 @@ def render_stage(task, ppo, ckpt, gif, args, seed):
     pol = ppo.policy(deterministic=True)
     obs, _ = env.reset(seed=seed)
     frames = [env.render(px=args.px)]
-    for k in range(int(min(env.episode_s, args.gif_seconds) / env.dt)):
-        obs, *_ , info = env.step(pol(obs, env))
-        if k < 150 or k % 2 == 1:
+    max_s = env.episode_s if args.gif_seconds is None else min(env.episode_s, args.gif_seconds)
+    stride = 2 if max_s <= 60.0 else 5
+    for k in range(int(max_s / env.dt)):
+        obs, *_, info = env.step(pol(obs, env))
+        if (max_s <= 60.0 and k < 150) or k % stride == stride - 1:
             frames.append(env.render(px=args.px))
         if bool(info["env_done"][0]):
             break
     frames.extend([env.render(px=args.px)] * 6)
-    viz.save_gif(frames, gif, fps=10)
+    viz.save_gif(frames, gif, fps=10 if max_s <= 60.0 else 12)
     Image.fromarray(frames[-1]).save(gif.replace(".gif", ".png"))
     succ = env.task.success()
     status = []
@@ -111,10 +113,13 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default=None)
     ap.add_argument("--px", type=int, default=420)
-    ap.add_argument("--gif-seconds", type=float, default=40.0)
+    ap.add_argument("--gif-seconds", type=float, default=None)
     ap.add_argument("--smoke", action="store_true")
-    ap.add_argument("--lr", type=float, default=3e-4)
-    ap.add_argument("--horizon", type=int, default=64)
+    ap.add_argument("--lr", type=float, default=None)
+    ap.add_argument("--horizon", type=int, default=None)
+    ap.add_argument("--gamma", type=float, default=None)
+    ap.add_argument("--init-land-ckpt", default=None, help="warm-start DualActorCritic landing branch from a trained LandTask checkpoint")
+    ap.add_argument("--bc-rollouts", type=int, default=None, help="override BC warm-start rollout count (0 disables BC)")
     args = ap.parse_args()
     if args.smoke:
         if args.iters is None:
@@ -122,7 +127,7 @@ def main():
         args.eval_envs = min(args.eval_envs, 8)
         args.eval_batches = 1
         args.px = min(args.px, 240)
-        args.gif_seconds = min(args.gif_seconds, 10.0)
+        args.gif_seconds = 10.0 if args.gif_seconds is None else min(args.gif_seconds, 10.0)
     out = args.out or os.path.join("outputs", "exp", args.task)
     for sub in ("checkpoints", "gifs"):
         os.makedirs(os.path.join(out, sub), exist_ok=True)
@@ -131,8 +136,24 @@ def main():
     t_all = time.time()
 
     env, spec = build(args.task, args.device, envs, args.seed)
-    ppo = PPO(env, spec.groups, spec.keys, scale=PROPRIO_SCALE, lr=args.lr, horizon=args.horizon)
+    hp_over = dict(spec.ppo_hp or {})
+    if args.lr is not None:
+        hp_over["lr"] = args.lr
+    if args.horizon is not None:
+        hp_over["horizon"] = args.horizon
+    if args.gamma is not None:
+        hp_over["gamma"] = args.gamma
+    if args.bc_rollouts is not None:
+        hp_over["bc_rollouts"] = args.bc_rollouts
+    if args.smoke:
+        hp_over["bc_rollouts"] = 0
+        hp_over["critic_warmup"] = 0
+    ppo = PPO(env, spec.groups, spec.keys, scale=PROPRIO_SCALE, **hp_over)
+    if args.init_land_ckpt:
+        ppo.init_land_from(args.init_land_ckpt)
+        print(f"[{args.task}] warm-started landing branch from {args.init_land_ckpt}", flush=True)
     cfg = dict(task=args.task, title=spec.title, minutes=args.minutes, iters=args.iters, envs=envs, n_uav=spec.n_uav, seed=args.seed, device=args.device,
+               init_land_ckpt=args.init_land_ckpt,
                hp={k: (list(v) if isinstance(v, tuple) else v) for k, v in ppo.hp.items()}, obs_keys=spec.keys, obs_dim=ppo.enc.dim,
                action_dim=env.action_dim, groups=spec.groups, episode_s=spec.episode_s, world=dict(size=env.cfg.size, res=env.cfg.res, relief=env.cfg.relief,
                density=env.cfg.density_mean, collision=env.cfg.collision, cruise_agl=list(env.cfg.cruise_agl)), control_hz=1 / env.dt,
@@ -159,6 +180,15 @@ def main():
 
     print(f"[{args.task}] E={envs} agents={spec.n_uav} device={args.device} obs_dim={ppo.enc.dim}", flush=True)
     t0 = time.time()
+    if int(ppo.hp.get("bc_rollouts", 0)) > 0 and ppo.hp.get("bc_policy"):
+        from uavsim import policies as P
+        P._LAWN.clear()
+        expert_fn = getattr(P, ppo.hp["bc_policy"])
+        bc_st = ppo.bc_warmstart(expert_fn, rollouts=int(ppo.hp["bc_rollouts"]), epochs=int(ppo.hp.get("bc_epochs", 12)),
+                                 lr=float(ppo.hp.get("bc_lr", 1e-3)), noise_std=float(ppo.hp.get("bc_noise", 0.05)),
+                                 log_std_s=float(ppo.hp.get("bc_log_std_s", -1.35)), log_std_l=float(ppo.hp.get("bc_log_std_l", -1.55)))
+        P._LAWN.clear()
+        print(f"[{args.task}] BC warm-start ({ppo.hp['bc_policy']}) in {(time.time() - t0) / 60:.1f} min: {bc_st}", flush=True)
     ppo.train(iterations=args.iters, minutes=None if args.iters else args.minutes, callback=cb)
     train_s = time.time() - t0
     ppo.save(ck("100"))
@@ -237,6 +267,12 @@ def write_report(out, args, spec, cfg, ppo, results, stages, train_s, total_s, e
                 f"{fmt(a0.get('mean_touch_vh_m_s'))} | {fmt(a0.get('mean_touch_vz_m_s'))} | {fmt(a0.get('term_action_rate'))} | "
                 f"{fmt(a0.get('term_att_rate_deg_s'))} | {fmt(a0.get('term_yaw_rate_deg_s'))} |"
             )
+        if any(v.get("coverage_at_end") is not None or v.get("time_to_first_detection_s") is not None for _, v in items):
+            L += ["",
+                  "| đối tượng | thời gian thấy bãi (s) | độ phủ cuối (%) |",
+                  "|---|---|---|"]
+            for label, v in items:
+                L.append(f"| {label} | {fmt(v.get('time_to_first_detection_s'))} | {fmt(v.get('coverage_at_end'), True)} |")
         L.append("")
     L += ["## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)", ""]
     for tag, label, n, oc in stages:

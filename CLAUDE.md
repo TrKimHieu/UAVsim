@@ -7,7 +7,7 @@ Mọi thứ khác (tìm bãi đáp, đội UAV, đuổi bắt, USD/Blender/Isaac
 * API chuẩn nằm ở `uavsim/gym_api.py` (adapter mỏng trên `UAVEnv`). Mọi thay đổi env phải còn qua `check_env` và `parallel_api_test` (`tests/test_gym_api.py`).
 * Mọi thay đổi dynamics phải kèm test với nghiệm giải tích trong `tests/test_physics.py`.
 * Cảm biến và render không được đổi quỹ đạo (chúng dùng luồng ngẫu nhiên riêng); có test.
-* Hai tác vụ: `LandTask` (`UAVLand-v0`, spawn gần, thấy bãi) và `SurveyLandTask` (`UAVSurveyLand-v0`, spawn xa ≥ 55 m, quét rồi hạ cánh; kế thừa `LandTask`, chưa huấn luyện PPO). Cấu hình dùng chung ở `LAND_*`/`SURVEY_*` trong `uavsim/mission.py`.
+* Hai tác vụ: `LandTask` (`UAVLand-v0`, spawn gần, thấy bãi; `models/land_stage100.pt`) và `SurveyLandTask` (`UAVSurveyLand-v0`, spawn xa ≥ 55 m, quét rồi hạ cánh; kế thừa `LandTask`, checkpoint `models/survey_land_stage100.pt`, báo cáo `reports/survey_land`). Cấu hình dùng chung ở `LAND_*`/`SURVEY_*` trong `uavsim/mission.py`.
 * Đổi `LandTask` (quan sát, thưởng, điều kiện thành công) làm checkpoint `models/land_stage100.pt` và số liệu trong README/`reports/task2_land` hết hiệu lực: phải huấn luyện lại và cập nhật các con số đó.
 * Git local (`main`, remote `origin` = github.com/TrKimHieu/UAVsim; bản cũ đầy đủ ở nhánh `archive-full`). `outputs/` là sản phẩm sinh ra, xoá được, không vào git.
 * Sửa file tiếng Việt bằng công cụ Edit/Write (UTF-8), không đọc-ghi lại bằng `Get-Content | Set-Content` của PowerShell 5.1 (làm hỏng dấu).

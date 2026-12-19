@@ -24,7 +24,7 @@ def _build(task, seed, device):
     return build(task, device, 1, seed, auto_reset=False)
 
 
-def episode(task, ppo, seed, device, render=False, px=480, max_s=70.0):
+def episode(task, ppo, seed, device, render=False, px=480, max_s=None):
     env, spec = _build(task, seed, device)
     pol = ppo.policy(deterministic=True)
     obs, _ = env.reset(seed=seed)
@@ -32,9 +32,11 @@ def episode(task, ppo, seed, device, render=False, px=480, max_s=70.0):
     if render:
         env.trail = []
         frames.append(env.render(px=px))
-    for k in range(int(min(env.episode_s, max_s) / env.dt)):
+    lim_s = env.episode_s if max_s is None else min(env.episode_s, max_s)
+    stride = 2 if lim_s <= 60.0 else 4
+    for k in range(int(lim_s / env.dt)):
         obs, *_, info = env.step(pol(obs, env))
-        if render and k % 2 == 1:
+        if render and k % stride == stride - 1:
             frames.append(env.render(px=px))
         if bool(info["env_done"][0]):
             break
@@ -57,7 +59,7 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     env0, spec = build(args.task, args.device, 1, 0)                 # PPO only needs an env with the right spaces (auto_reset=True)
-    ppo = PPO(env0, spec.groups, spec.keys, scale=PROPRIO_SCALE)
+    ppo = PPO(env0, spec.groups, spec.keys, scale=PROPRIO_SCALE, **(spec.ppo_hp or {}))
     ppo.load(args.ckpt)
     got, seed = 0, 1000
     while got < args.n and seed < 1000 + args.max_tries:
@@ -72,7 +74,7 @@ def main():
             continue
         name = f"{args.task}_{got + 1}"
         gif = os.path.join(args.out, name + ".gif")
-        viz.save_gif(frames, gif, fps=10)
+        viz.save_gif(frames, gif, fps=10 if spec.episode_s <= 60.0 else 12)
         Image.fromarray(frames[-1]).save(gif.replace(".gif", ".png"))
         print(f"{name}: seed {seed}, success at {t2:.1f} s, {len(frames)} frames -> {gif}", flush=True)
         got += 1

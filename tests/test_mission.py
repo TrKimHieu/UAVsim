@@ -215,3 +215,46 @@ def test_scripted_survey_pilot_finds_and_lands():
     o = env.outcomes
     assert o["success"] / o["episodes"] >= 0.5, o                                 # solvable: sweep, detect, fly over, drop in
     assert (env.task.found_step >= 0).any()
+
+
+def test_survey_ego_dual_bc_warmstart_and_roundtrip(tmp_path):
+    from uavsim.policies import scripted_survey_lander
+    from uavsim.rl import PPO
+    env = survey_env(); obs, _ = env.reset(seed=0)
+    keys = ["proprio", "pos", "heading", "visited", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist"]
+    ppo = PPO(env, {"agent": [0]}, keys, horizon=8, ego_survey=True, dual_survey=True, hidden=(64, 64), critic_warmup=1)
+    assert ppo.enc.dim < 200 and ppo.dual                                          # compact body-frame representation + phase-gated dual branches
+    bc_st = ppo.bc_warmstart(scripted_survey_lander, rollouts=2, epochs=2, batch_size=32)
+    assert bc_st["agent"]["samples"] > 0 and np.isfinite(bc_st["agent"]["mse_s"])
+    log = ppo.train(iterations=2)
+    assert len(log) == 2 and all(np.isfinite(v) for k, v in log[-1].items() if isinstance(v, (int, float)))
+    ckpt = tmp_path / "survey_ego.pt"
+    ppo.save(str(ckpt))
+    obs, _ = env.reset(seed=2)
+    a1 = ppo.policy(deterministic=True)(obs)
+    ppo2 = PPO(env, {"agent": [0]}, keys, horizon=8, ego_survey=True, dual_survey=True, hidden=(64, 64))
+    ppo2.load(str(ckpt))
+    a2 = ppo2.policy(deterministic=True)(obs)
+    assert torch.allclose(a1, a2, atol=1e-6) and (a1.abs() <= 1.0).all()
+
+
+def test_survey_init_land_from_v042_matches_land_checkpoint():
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    from missions import PROPRIO_SCALE, build
+    from uavsim.rl import PPO
+    ckpt = os.path.join(os.path.dirname(__file__), "..", "models", "land_stage100.pt")
+    if not os.path.exists(ckpt):
+        pytest.skip("models/land_stage100.pt not present")
+    env_l, spec_l = build("land", "cpu", 2, 0, auto_reset=True)
+    ppo_l = PPO(env_l, spec_l.groups, spec_l.keys, scale=PROPRIO_SCALE, **(spec_l.ppo_hp or {}))
+    ppo_l.load(ckpt)
+    env_s, spec_s = build("survey_land", "cpu", 2, 0, auto_reset=True)
+    ppo_s = PPO(env_s, spec_s.groups, spec_s.keys, scale=PROPRIO_SCALE, **spec_s.ppo_hp)
+    ppo_s.init_land_from(ckpt)
+    obs_l, _ = env_l.reset(seed=5)
+    obs_l["pad_known"] = torch.ones_like(obs_l["pad_known"])
+    obs_s = {**obs_l, "pos": torch.zeros(2, 1, 2), "heading": torch.tensor([[[1.0, 0.0]], [[1.0, 0.0]]]), "visited": torch.zeros(2, 1, 400)}
+    a_l = ppo_l.policy(deterministic=True)(obs_l)
+    a_s = ppo_s.policy(deterministic=True)(obs_s)
+    assert (a_l - a_s).abs().max() < 1e-5, (a_l - a_s).abs().max()
