@@ -59,6 +59,14 @@ Cùng các ô trên, đổi lệnh huấn luyện (tác vụ dài hơn: episode 
 
 Chưa có số liệu huấn luyện cho tác vụ này (chưa chạy trên Kaggle): đối chiếu với mốc viết tay `scripted_survey_lander` trong `report.md`. Không dùng `models/land_stage100.pt` cho nó (số chiều quan sát khác).
 
+### Mức 3: đội 3 UAV
+
+```python
+!python experiments/run.py --task team_survey_land --minutes 180 --envs 128 --device cuda --seed 0 --out /kaggle/working/exp/team_s0
+```
+
+Chưa có chính sách huấn luyện và chưa đo tốc độ trên T4. Đặc tả môi trường và cách nối thuật toán riêng: README, mục "Mức 3".
+
 ## 3. Lấy kết quả
 
 Mọi thứ nằm trong `--out`:

@@ -224,6 +224,7 @@ class LandTask(Task):
     Touching down elsewhere or too fast, or hitting a trunk/crown/UAV, ends the episode as a failure.
     obs: pad_est (3) = last detected pad position in the body frame / pad_range, pad_known (1)  (+ the pad sensor's own pad, pad_seen)."""
     name = "land"
+    multi = False                                   # TeamSurveyLandTask flies several UAVs
 
     def __init__(self, cfg: LandCfg | None = None):
         self.c = cfg or LandCfg()
@@ -237,7 +238,7 @@ class LandTask(Task):
         super().bind(env)
         _need(env, "pad", altitude=True, slide=True, no_ground_crash=True)
         E, D, dev = env.cfg.n_env, env.cfg.n_uav, env.cfg.device
-        if D != 1:
+        if D != 1 and not self.multi:
             raise ValueError("LandTask is single-agent (n_uav = 1)")
         env.sim.pads = torch.zeros(E, 1, 3, device=dev)
         self.pool = spot_pool(env)
@@ -521,3 +522,117 @@ class SurveyLandTask(LandTask):
         c, unknown = self.c, ~self._was_known
         self.prev3 = torch.where(unknown, self.dist3, self.prev3)             # progress to an unseen pad is not rewarded
         return super().reward() + c.cover_gain * self.new_cells * unknown + c.found_bonus * self._found
+
+
+# ------------------------------------------------------------------ team: survey together, all land
+TEAM_N_UAV = 3
+
+
+@dataclass
+class TeamSurveyLandCfg(SurveyLandCfg):
+    comm_range: float = 60.0              # m horizontal; UAVs closer than this hear each other. 0 = no communication (ablation)
+    team_bonus: float = 20.0              # when the last UAV lands and all have landed; only UAVs still flying on that step can be paid
+    near_dist: float = 1.5                # m, centre distance to a teammate below which w_near applies
+    w_near: float = 0.3
+
+
+class TeamSurveyLandTask(SurveyLandTask):
+    """SurveyLandTask for n_uav >= 2 UAVs released at different places, with one shared pad. Success is per UAV (the LandTask test); the team
+    succeeds when all succeed. A landed UAV stays where it is (finished agents hover) and hitting it is a collision.
+    Communication is range limited (TeamSurveyLandCfg.comm_range), one hop per control step: heard teammates merge their coverage maps (OR),
+    hand over the pad position to those who do not know it, and are seen in `others`. Nothing else is shared.
+    Each UAV has its own map (`belief`) and pad estimate. `visited` (E, g, g) is what the team really covered: it pays the cover reward
+    (only cells new to the TEAM, so re-scanning a teammate's area earns nothing) and is never observed.
+    obs: SurveyLandTask's (`visited` = own map) + others (4 (D-1)): per teammate body-frame x, y, height difference / 100 m, heard flag.
+    reward: SurveyLandTask's, with found_bonus paid once, at the team's first detection, to the finder + team_bonus - w_near closeness."""
+    name = "team_survey_land"
+    multi = True
+
+    def __init__(self, cfg: TeamSurveyLandCfg | None = None):
+        super().__init__(cfg or TeamSurveyLandCfg())
+
+    def bind(self, env):
+        super().bind(env)
+        E, D, dev, g = env.cfg.n_env, env.cfg.n_uav, env.cfg.device, self.c.grid
+        if D < 2:
+            raise ValueError("TeamSurveyLandTask needs n_uav >= 2 (use SurveyLandTask for one UAV)")
+        self.belief = torch.zeros(E, D, g, g, dtype=torch.bool, device=dev)
+        self.seen_by = torch.zeros(E, D, g, g, dtype=torch.bool, device=dev)
+        self.links = torch.zeros(E, D, D, dtype=torch.bool, device=dev)
+        self.any_found = torch.zeros(E, dtype=torch.bool, device=dev)
+        self._team_first = torch.zeros(E, dtype=torch.bool, device=dev)
+
+    def obs_spec(self):
+        return {**super().obs_spec(), "others": _spec((4 * (self.env.cfg.n_uav - 1),), -1.5, 1.5)}
+
+    def _spawn(self, m):
+        """A pad at least min_pad_dist from EVERY UAV; when the world has none, the pool spot whose nearest UAV is farthest."""
+        sim, pool = self.env.sim, self.pool
+        near = (pool[:, :, None, :2] - sim.pos[:, None, :, :2]).norm(dim=-1).amin(-1)      # (E, n) distance to the nearest UAV
+        score = torch.where(near >= self.c.min_pad_dist, 1e4 + sim._rand(*near.shape), near)
+        pad = pool[torch.arange(pool.shape[0], device=pool.device), score.argmax(1)]
+        return pad, sim.pos.clone(), sim.yaw.clone()
+
+    def reset(self, mask):
+        super().reset(mask)
+        m4 = mask[:, None, None, None]
+        fp = self._footprint() & m4
+        self.belief, self.seen_by = (self.belief & ~m4) | fp, (self.seen_by & ~m4) | fp
+        self.any_found, self._team_first = self.any_found & ~mask, self._team_first & ~mask
+        self.links = self._links()
+
+    def _links(self):
+        pos = self.env.sim.pos[..., :2]
+        eye = torch.eye(pos.shape[1], dtype=torch.bool, device=pos.device)
+        return ((pos[:, :, None] - pos[:, None]).norm(dim=-1) < self.c.comm_range) & ~eye
+
+    def _share(self):
+        """Take over what the heard teammates knew at the start of this exchange (maps; the pad position if we have none)."""
+        tr, A = self.tracker, self.links
+        self.belief = self.belief | (A[..., None, None] & self.belief[:, None]).any(2)
+        w = (A & tr.known[:, None, :]).float()
+        est = torch.einsum("eij,ejk->eik", w, tr.est) / w.sum(-1, keepdim=True).clamp(min=1.0)
+        take = (w.sum(-1) > 0) & ~tr.known
+        tr.est = torch.where(take[..., None], est, tr.est)
+        tr.known = tr.known | take
+
+    def update(self, collided, live):
+        super().update(collided, live)                  # own cone, own detection, landing; new_cells is relative to the team's `visited`
+        fp = self._footprint() & live[..., None, None]
+        self.belief, self.seen_by = self.belief | fp, self.seen_by | fp
+        first = self._found.any(1)
+        self._team_first = first & ~self.any_found
+        self.any_found = self.any_found | first
+        self.links = self._links()
+        self._share()
+
+    def reward(self):
+        c, pos = self.c, self.env.sim.pos
+        finder = (self._found & self._team_first[:, None]).float()
+        done = (self._succ.all(1) & self._landed.any(1))[:, None].float()
+        d = (pos[:, :, None] - pos[:, None]).norm(dim=-1)
+        d = d + torch.eye(d.shape[-1], device=d.device) * 1e3
+        return (super().reward() - c.found_bonus * self._found.float() + c.found_bonus * finder
+                + c.team_bonus * done - c.w_near * (c.near_dist - d.amin(-1)).clamp(min=0.0))
+
+    def observe(self):
+        env, o = self.env, super().observe()
+        o["visited"] = self.belief.float().flatten(2)
+        rel = env.sim.pos[:, None] - env.sim.pos[:, :, None]                    # (E, D, D, 3): other - self, world frame
+        co, si = torch.cos(env.sim.yaw)[..., None], torch.sin(env.sim.yaw)[..., None]
+        body = torch.stack([co * rel[..., 0] + si * rel[..., 1], -si * rel[..., 0] + co * rel[..., 1], rel[..., 2]], -1) / 100.0
+        hear = self.links[..., None].float()
+        feat = torch.cat([body * hear, hear], -1)                               # (E, D, D, 4)
+        off = ~torch.eye(env.cfg.n_uav, dtype=torch.bool, device=feat.device)
+        o["others"] = feat[:, off].reshape(feat.shape[0], env.cfg.n_uav, -1).clamp(-1.5, 1.5)
+        return o
+
+    def overlap(self):
+        """(E,) fraction of the UAVs' first visits that were redundant: 1 - |union| / sum_i |cells UAV i surveyed|."""
+        tot = self.seen_by.flatten(1).sum(-1).float()
+        return 1.0 - self.visited.flatten(1).sum(-1).float() / tot.clamp(min=1.0)
+
+    def link_rate(self):
+        """(E,) fraction of the directed UAV pairs that could hear each other at the last step."""
+        D = self.env.cfg.n_uav
+        return self.links.float().sum((1, 2)) / (D * (D - 1))

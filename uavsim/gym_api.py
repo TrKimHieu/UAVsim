@@ -4,6 +4,8 @@
   UAVVectorEnv    gymnasium.vector.VectorEnv  N envs of one UAV each, same-step autoreset (info["final_obs"], info["_final_obs"] mask)
   UAVParallelEnv  pettingzoo.ParallelEnv    D UAVs in one env as agents "uav_0".."uav_{D-1}"; finished agents leave `agents`
 
+The team task is multi-agent, so it has no gym id: make_team_survey_land (ParallelEnv), make_team_survey_land_batched (tensors).
+
 Registered ids (when gymnasium is installed): "UAVLand-v0" (the landing task), "UAVSurveyLand-v0" (survey far away, then land) and "UAVForest-v0" (task-less, PointGoal by default), and for gym.make_vec the same id. Everything is deterministic given
 reset(seed=...) (same spawns, goals, wind, sensor noise); the world is fixed per instance, options={"world_seed": s} rebuilds it.
 """
@@ -181,7 +183,8 @@ class UAVParallelEnv(ParallelEnv):
         rew = {a: float(r[0, i]) for a, i in idx.items()}
         terms = {a: bool(term[0, i]) for a, i in idx.items()}
         truncs = {a: bool(trunc[0, i]) for a, i in idx.items()}
-        infos = {a: {"collided": bool(info["collided"][0, i])} for a, i in idx.items()}
+        ok = self.env.task.success()
+        infos = {a: {"collided": bool(info["collided"][0, i]), "success": bool(ok[0, i]) if ok is not None else False} for a, i in idx.items()}
         timeout = bool(self.env.steps[0] * self.env.dt >= self.env.episode_s)
         if timeout:                                    # at the time limit every agent still flying is truncated
             truncs = {a: truncs[a] or not terms[a] for a in live}
@@ -237,6 +240,23 @@ def make_survey_land_vec(cfg: Cfg | None = None, num_envs: int = 8, render_mode=
     from .mission import SurveyLandTask
     cfg, kw = _land_defaults(cfg, kw, survey=True)
     return UAVVectorEnv(cfg, num_envs, SurveyLandTask(), render_mode, **kw)
+
+
+def make_team_survey_land(cfg: Cfg | None = None, n_agents: int | None = None, render_mode=None, **kw):
+    """PettingZoo ParallelEnv of the team task (TeamSurveyLandTask), one world. For fast training use make_team_survey_land_batched."""
+    from .mission import TEAM_N_UAV, TeamSurveyLandTask
+    cfg, kw = _land_defaults(cfg, kw, survey=True)
+    return UAVParallelEnv(cfg, n_agents or TEAM_N_UAV, TeamSurveyLandTask(), render_mode, **kw)
+
+
+def make_team_survey_land_batched(num_envs: int = 128, n_agents: int | None = None, cfg: Cfg | None = None, task=None, device: str | None = None,
+                                   **kw):
+    """The native batched env of the team task: obs dict of (num_envs, n_agents, ...) tensors, actions (num_envs, n_agents, A), auto-reset.
+    Pass task=TeamSurveyLandTask(TeamSurveyLandCfg(...)) to change reward weights, comm_range or min_pad_dist."""
+    from .mission import TEAM_N_UAV, TeamSurveyLandTask
+    cfg, kw = _land_defaults(cfg, kw, survey=True)
+    dev = {"device": device} if device else {}
+    return UAVEnv(_cfg(cfg, n_env=num_envs, n_uav=n_agents or TEAM_N_UAV, **dev), task or TeamSurveyLandTask(), auto_reset=True, **kw)
 
 
 def register():

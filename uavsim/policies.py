@@ -128,4 +128,16 @@ def scripted_survey_lander(obs, env, hold_agl=27.0, over_pad=3.0):
     dh = (obs_l["pad_est"][..., :2] * pr).norm(dim=-1)
     tgt = ((dh - over_pad).clamp(min=0) * 3.0 + 0.2).clamp(max=hold_agl)
     land[..., 3] = (-(obs["proprio"][..., 5] - tgt) * 0.8).clamp(-1.2, 1.2) / env.cfg.climb_max
-    return torch.where(known, land, lawnmower(obs, env))
+    return torch.where(known, land, lawnmower(obs, env, hold_agl=hold_agl))
+
+
+def scripted_team_lander(obs, env, spread=1.2, stagger=3.0):
+    """Reference pilot for TeamSurveyLandTask: scripted_survey_lander, but UAV i aims at its own point `spread` m from the pad centre
+    (evenly around it, so they do not land on top of each other) and cruises `stagger` m above UAV i-1 (so they do not meet on the way)."""
+    E, D = obs["pad_known"].shape[:2]
+    ang = torch.arange(D, device=obs["pad_est"].device) * (2 * math.pi / D)
+    off = torch.stack([ang.cos(), ang.sin(), torch.zeros_like(ang)], -1) * spread          # (D, 3) world frame
+    R = rot(env.sim.yaw, env.sim.pitch, env.sim.roll)
+    body = torch.einsum("edji,dj->edi", R, off) / env.sensor_cfg.pad_range
+    aim = {**obs, "pad_est": obs["pad_est"] + body * (obs["pad_known"] > 0.5)}
+    return scripted_survey_lander(aim, env, hold_agl=24.0 + stagger * torch.arange(D, device=ang.device))

@@ -187,6 +187,17 @@ def test_pettingzoo_parallel_api_and_agent_removal():
     assert term["uav_0"] and term["uav_1"] and not live.agents
 
 
+def test_team_survey_land_is_the_training_env_and_passes_the_parallel_checker():
+    from experiments.missions import SPECS, build
+    from uavsim.gym_api import make_team_survey_land, make_team_survey_land_batched
+    env = make_team_survey_land()
+    parallel_api_test(env, num_cycles=30)
+    ref, _ = build("team_survey_land", "cpu", 1, 0)
+    bat = make_team_survey_land_batched(num_envs=2)
+    assert env.env.sensor_cfg == bat.sensor_cfg == ref.sensor_cfg and env.env.episode_s == ref.episode_s
+    assert env.env.action_dim == ref.action_dim and set(SPECS["team_survey_land"].keys) <= set(bat.obs_spec())
+
+
 def test_land_task_passes_the_checkers():
     cfg = Cfg(size=100.0, res=1.0, relief=10.0, seed=3, density_mean=0.03, collision="slide")
     env = gym.make("UAVLand-v0", cfg=cfg)                                           # registered id with the landing defaults

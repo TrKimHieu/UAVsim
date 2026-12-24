@@ -10,7 +10,7 @@ import torch
 from uavsim import Cfg, UAVEnv
 from uavsim import policies as P
 from uavsim.mission import (LAND_ENV, LAND_EPISODE_S, LAND_PHYSICS, LAND_SENSOR_CFG, SURVEY_EPISODE_S, SURVEY_PHYSICS, LandCfg, LandTask,
-                            SurveyLandCfg, SurveyLandTask)
+                            SurveyLandCfg, SurveyLandTask, TEAM_N_UAV, TeamSurveyLandCfg, TeamSurveyLandTask)
 from uavsim.sensors import SensorCfg
 
 EVAL_WORLD_SEED = 777_000          # evaluation worlds are the same for every training seed and every method (see docs/SPEC.md, section 7)
@@ -49,6 +49,14 @@ def _specs():
             LAND_ENV,
             SURVEY_PHYSICS,
             lambda: SurveyLandTask(SurveyLandCfg()), SURVEY_EPISODE_S,
+        ),
+        "team_survey_land": Spec(
+            "team_survey_land", "Đội UAV cùng khảo sát tìm bãi đáp rồi cùng hạ cánh", TEAM_N_UAV,
+            ["proprio", "pos", "heading", "visited", "others", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
+            {"agent": list(range(TEAM_N_UAV))},                        # one policy shared by all UAVs
+            LAND_ENV,
+            SURVEY_PHYSICS,
+            lambda: TeamSurveyLandTask(TeamSurveyLandCfg()), SURVEY_EPISODE_S,
         ),
     }
 
@@ -181,4 +189,5 @@ def _nanmean(x):
 
 
 BASELINES = {"land": {"random": P.random_actions, "scripted_lander (viết tay)": P.scripted_lander},
-             "survey_land": {"random": P.random_actions, "lawnmower + hạ cánh hình nón (viết tay)": P.scripted_survey_lander}}
+             "survey_land": {"random": P.random_actions, "lawnmower + hạ cánh hình nón (viết tay)": P.scripted_survey_lander},
+             "team_survey_land": {"random": P.random_actions, "chia dải quét + hạ cánh (viết tay)": P.scripted_team_lander}}

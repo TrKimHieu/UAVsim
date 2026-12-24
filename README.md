@@ -134,8 +134,92 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 - **Chạy**: `python experiments/run.py --task survey_land --minutes 90 --envs 256 --device cuda`.
 - **Mốc tham chiếu** (`policies.scripted_survey_lander`: quét lawnmower rồi hạ trong hình nón quanh bãi, dùng vị trí thật của chính nó, không phải bộ học): 14/16 episode thành công trên `EVAL_WORLD_SEED`, chứng tỏ bài giải được; thấy bãi lần đầu sau ~81 s. **Chưa có chính sách PPO huấn luyện cho tác vụ này** (chưa huấn luyện trên Kaggle), thưởng chưa được chỉnh; `models/land_stage100.pt` thuộc `UAVLand-v0`, không dùng cho môi trường này (khác số chiều quan sát).
 
+## Mức 3: đội UAV cùng tìm bãi đáp rồi cùng hạ cánh (`TeamSurveyLandTask`)
+
+3 UAV xuất phát ở 3 chỗ ngẫu nhiên trên tán rừng, cùng tìm **một** bãi đáp chưa biết vị trí (cách mọi UAV ≥ 55 m khi thế giới có chỗ như vậy), chỉ liên lạc được trong tầm giới hạn, và **cả 3 phải hạ cánh mềm** trên bãi đó mà không va nhau. **Chưa có chính sách huấn luyện**: đây là môi trường để bạn tự huấn luyện.
+
+| | |
+|---|---|
+| **Tác tử** | 3 (`n_uav ≥ 2`), đồng thời |
+| **Action** (mỗi UAV) | `Box(-1, 1, (4,))`, như `UAVLand-v0` |
+| **Observation** (mỗi UAV) | Của `UAVSurveyLand-v0` (`visited` là bản đồ **riêng** của UAV đó) cộng `others` `(8,)`: với mỗi đồng đội, x, y (hệ thân máy) và chênh cao / 100 m, cờ "đang nghe được"; bằng 0 khi ngoài tầm |
+| **Tạo môi trường** | `uavsim.gym_api.make_team_survey_land()` (PettingZoo `ParallelEnv`) hoặc `make_team_survey_land_batched(num_envs=256)` (tensor, nhanh) |
+
+### Chia sẻ thông tin
+
+Hai UAV cách nhau theo phương ngang dưới `comm_range = 60 m` thì nghe được nhau. Mỗi bước điều khiển (0,1 s) thông tin đi thêm một chặng:
+
+- **Bản đồ đã quét** (20×20), gộp bằng phép OR.
+- **Vị trí bãi đáp**: chiếc chưa biết nhận từ chiếc đã biết.
+- **Vị trí đồng đội** (`others`).
+
+Không chia sẻ cảm biến thô, không có kênh tin nhắn tự học. UAV đã hạ cánh đứng yên tại chỗ, vẫn phát thông tin, và đâm vào nó tính là va chạm.
+
+### Thưởng và kết thúc
+
+Mỗi UAV nhận thưởng hạ cánh của `LandTask`, và:
+
+| Thành phần | Giá trị mặc định |
+|---|---|
+| Ô mới **đối với cả đội** (khi chưa biết bãi): quét lại chỗ đồng đội đã quét thì không được gì | `+0,3` / ô |
+| Đội thấy bãi lần đầu (chiếc thấy được nhận) | `+5` |
+| Cả đội đã hạ cánh (chỉ trả được cho chiếc còn đang bay ở bước đó, vì tác tử đã xong không nhận thưởng nữa) | `+20` |
+| Cách đồng đội dưới `near_dist = 1,5 m` | `-0,3 × (1,5 − d)` |
+
+Mỗi UAV kết thúc riêng (hạ cánh hoặc va chạm); episode kết thúc khi cả đội xong, hoặc sau 180 s. Thành công đánh giá theo từng UAV (`success`) và cả đội (`team_success_all`).
+
+### Huấn luyện
+
+PettingZoo, một môi trường:
+
+```python
+from uavsim.gym_api import make_team_survey_land
+env = make_team_survey_land()
+obs, infos = env.reset(seed=0)
+while env.agents:
+    actions = {a: env.action_space(a).sample() for a in env.agents}   # thay bằng chính sách của bạn
+    obs, rewards, terminations, truncations, infos = env.step(actions)
+```
+
+Theo lô (nhiều thế giới trên GPU), đổi tham số qua `TeamSurveyLandCfg`:
+
+```python
+import torch
+from uavsim.gym_api import make_team_survey_land_batched
+from uavsim.mission import TeamSurveyLandCfg, TeamSurveyLandTask
+task = TeamSurveyLandTask(TeamSurveyLandCfg(comm_range=60.0))
+env = make_team_survey_land_batched(num_envs=256, task=task, device="cuda")
+obs, _ = env.reset()                                          # mỗi giá trị: (256, 3, ...)
+action = torch.zeros(256, 3, env.action_dim, device=env.cfg.device)
+obs, reward, terminated, truncated, info = env.step(action)   # reward (256, 3); tự reset khi cả đội xong
+```
+
+Dùng PPO sẵn có (một mạng chung cho cả 3 UAV, actor và critic chỉ nhìn quan sát riêng): `python experiments/run.py --task team_survey_land --minutes 180 --envs 128 --device cuda`.
+
+### Cách so sánh
+
+Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED`), báo cáo: tỉ lệ cả đội và từng UAV hạ cánh, va chạm, thời gian, độ phủ, **vùng quét trùng** (`overlap`). Muốn chứng minh chính sách biết dùng thông tin chia sẻ, chạy lại cùng model với `comm_range = 0`: nếu kết quả không kém đi thì chưa học được.
+
+### Mốc tham chiếu
+
+`policies.scripted_team_lander` (mỗi UAV quét một dải, bay ở một độ cao riêng, đáp vào một điểm riêng trên bãi), 128 episode trên `EVAL_WORLD_SEED`:
+
+| | Cả đội hạ cánh | Từng UAV hạ cánh | Va chạm (từng UAV) | Vùng quét trùng |
+|---|---|---|---|---|
+| Liên lạc 60 m | 1,6% | 39,6% | 32,6% | 17,9% |
+| Không liên lạc | 0% | 33,6% | 30,5% | 18,6% |
+
+Đây là **mốc yếu**: va chạm của nó chủ yếu là đâm tán cây. Nó **không chứng minh được** cả đội đáp được một cách đều đặn; test `test_three_uavs_can_all_land_on_one_pad` chỉ chứng minh 3 UAV đáp chung một bãi là khả thi khi đã ở ngay trên bãi.
+
+**Tốc độ mô phỏng** (RTX 4050 Laptop, 128 thế giới): khoảng 1.300 agent-bước/giây. Chậm: 10 triệu bước mất hơn 2 giờ, chưa kể phần cập nhật mạng.
+
+### Giới hạn của mức 3
+
+Liên lạc là lý tưởng trong tầm (không mất gói, không trễ, cây và địa hình không che sóng). Cảm biến `lidar3d` không thấy UAV khác: tránh nhau dựa vào `others` và `neighbour`. Giáo trình "bãi gần trước, xa sau" chưa có sẵn (chỉnh được `min_pad_dist`).
+
 ## Version History
 
+- **0.6.0**: thêm mức 3 `TeamSurveyLandTask` (3 UAV, liên lạc trong 60 m, gộp bản đồ, cùng hạ cánh), `make_team_survey_land`, `make_team_survey_land_batched`, spec `team_survey_land`. `UAVLand-v0` và `UAVSurveyLand-v0` không đổi.
 - **0.5.0**: thêm `UAVSurveyLand-v0` / `SurveyLandTask` (bay xa, khảo sát lưới 20×20, thấy bãi rồi hạ cánh), `policies.lawnmower` + `scripted_survey_lander`, spec `survey_land`. `UAVLand-v0` không đổi.
 - **0.4.2**: tách linh hoạt né cây (`tau_att = 0,18 s`, `tau_cmd = 0,08 s`, `action_slew = 0,20`, `yaw_rate_max = 0,75`) với phạt mượt `obstacle-aware`/`phase-aware`, mã hoá proximity phi tuyến cho `lidar3d` (`-16/-2/+12°`), rào cản né cây lồi không bão hòa + `crash_tree: 12 → 22`, phễu giảm tốc mềm theo độ cao + trung bình tích lũy thật cho `PadTracker`, lịch `std_anneal` 2 pha và điều chuẩn mượt chính sách CAPS trong PPO. Xem [CHANGELOG.md](CHANGELOG.md).
 - **0.4.1**: lọc trung bình tích lũy cho `PadTracker`, phạt êm riêng vùng hạ cánh cuối (`agl < 3,5 m`), `lidar3d` 3 vòng `24×3 = 72` tia (`obs_dim = 110`), `tau_att = 0,22 s`, `tau_cmd = 0,11 s`, `action_slew = 0,14`, và `end_max_log_std = -2,3`. Xem [CHANGELOG.md](CHANGELOG.md).
