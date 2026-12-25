@@ -4,7 +4,7 @@
   2. PPO      fine-tuning from dagger.pt: critic warm-up, small steps, low noise      -> ppo_part.pt (periodic), ppo_025/050/075/100.pt
   3. choose   the best of them on validation worlds (seed 888)                        -> best.pt
   4. report   once on the fixed evaluation worlds (EVAL_WORLD_SEED): best.pt, the same best.pt without communication (comm_range = 0), and the
-              hand-written pilot                                                      -> eval_final.json, report_team.md, curves.png
+              hand-written pilot                                                      -> eval_final.json, report.md, curves.png
 
     python experiments/train_team_survey.py --out outputs/exp/team_s0 --dagger-minutes 45 --ppo-minutes 90 --envs 128 --device cuda
 
@@ -23,7 +23,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from missions import EVAL_WORLD_SEED, PROPRIO_SCALE, build, evaluate
+from missions import EVAL_WORLD_SEED, PROPRIO_SCALE, SPECS, build, evaluate
 from uavsim import policies as P
 from uavsim.rl import PPO
 
@@ -233,33 +233,49 @@ def report(a, out, gpu):
     gain, lead = 100 * (M["team_success_all"] - N["team_success_all"]), 100 * (M["team_success_all"] - H["team_success_all"])
     dec = lambda v: f"{v:.1f}".replace(".", ",")
     verdict = "nằm trong sai số, chưa thể nói bên nào hơn" if abs(lead) <= se else "lớn hơn sai số chuẩn của một cột"
-    L = ["# Mức 3: 3 UAV cùng tìm bãi đáp rồi cùng hạ cánh", "",
-         f"Huấn luyện: DAgger {a.dagger_minutes:g} phút, PPO {a.ppo_minutes:g} phút, {a.envs} thế giới × 3 UAV, {gpu}, hạt giống {a.seed}. "
-         f"Mốc được chọn trên thế giới kiểm định (`{VAL_WORLD_SEED}`): **{out['chosen']}**.", "",
+    L = ["# Báo cáo: Đội 3 UAV cùng tìm bãi đáp rồi cùng hạ cánh", "",
+         "*Tạo tự động bởi `experiments/train_team_survey.py`. Mọi số liệu dưới đây lấy từ lần chạy này (`eval_final.json`, `train_log.csv`).*", "",
+         "## 1. Nhiệm vụ", "",
+         "```text",
+         "3 UAVs spawn 25-30 m above ground at least 55 m from a shared pad, search and share 20x20 coverage maps + pad position within comm_range = 60 m, and all 3 must touch down softly without colliding with trees, terrain, or each other.",
+         "```", "",
+         "## 2. Thiết lập", "",
+         "- Thế giới: miền 200 m (lưới 1.0 m), độ cao địa hình 30 m, mật độ cây 0.05 cây/m², va chạm `slide`, độ cao hành trình 25–30 m.",
+         f"- Số UAV: 3; bước điều khiển 10 Hz; giới hạn mỗi episode 180 s; tầm liên lạc `comm_range = {getattr(a, 'comm_range', 60.0):g} m`.",
+         "- Cảm biến: `pad`, `lidar3d` (72 tia lọc mặt đất); hành động 4 chiều (tiến, trái, yaw, lên/xuống).",
+         f"- Quan sát đưa vào mạng: {len(getattr(a, 'obs_keys', SPECS[TASK].keys))} khóa ({getattr(a, 'obs_dim', 327)} số, gồm `others` và bộ nhớ/hoạch định `Guidance`).",
+         "- Mạng: `DualActorCritic` (MLP [256, 256] tanh, tách nhánh tìm bãi và hạ cánh), dùng chung cho cả 3 UAV.",
+         f"- Huấn luyện: DAgger {a.dagger_minutes:g} phút (theo `policies.team_pilot`) → PPO {a.ppo_minutes:g} phút ({a.envs} thế giới × 3 UAV, `freeze_landing={not a.no_freeze_land}`, `lr=1e-4`, `clip=0.12`, `target_kl=0.01`, `caps_t=0.05`, `caps_s=0.03`), hạt giống {a.seed}.",
+         f"- Phần cứng: {gpu}. Mốc được chọn trên thế giới kiểm định (`{VAL_WORLD_SEED}`): **{out['chosen']}**.", "",
+         "## 3. Huấn luyện", "",
+         "![đường cong huấn luyện](curves.png)", "",
+         "## 4. Đánh giá (chính sách tất định, thế giới mới, hạt giống khác)", "",
          f"Đánh giá trên thế giới cố định `EVAL_WORLD_SEED = {EVAL_WORLD_SEED}`: {n} episode mỗi cột, cùng thế giới và hạt giống, chính sách tất định.", "",
          "| | " + " | ".join(t for _, t in cols) + " |", "|---" * (len(cols) + 1) + "|"]
     L += [f"| {name} | " + " | ".join(f(S[k]) for k, _ in cols) + " |" for name, f in rows]
     L += ["", f"Sai số chuẩn của tỉ lệ cả đội: khoảng ±{dec(se)} điểm phần trăm mỗi cột.", "",
-          "## Đọc kết quả thế nào", "",
+          "### Phân tích nhanh", "",
+          f"- **Liên lạc:** tắt liên lạc (`comm_range = 0`: không gộp bản đồ, không nhận vị trí bãi, không thấy đồng đội qua `others`) thì tỉ lệ cả đội {'giảm' if gain >= 0 else 'tăng'} {dec(abs(gain))} điểm ({pc(M['team_success_all'])} → {pc(N['team_success_all'])}), vùng quét trùng {pc(M['overlap'])} → {pc(N['overlap'])}.",
+          f"- **So với script viết tay:** model {'hơn' if lead > 0 else 'kém'} {dec(abs(lead))} điểm, tức {round(abs(lead) * n / 100)} đội trên {n} ({pc(M['team_success_all'])} so với {pc(H['team_success_all'])}), {verdict}.", "",
+          "### Các mốc trên thế giới kiểm định", "", "| Mốc | Cả đội | Từng UAV | Va chạm | Hết giờ | Vận tốc chạm đất |", "|---|---|---|---|---|---|"]
+    L += [f"| {k} | {pc(m['team_success_all'])} | {pc(m['success'])} | {pc(m['collision'])} | {pc(m['timeout'])} | {nu(m['mean_touch_vz_m_s'], ' m/s')} |" for k, m in out["validation"].items()]
+    clips = read_gifs(a.out)
+    if clips:
+        L += ["", "## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)", "",
+              f"Cùng một episode (seed {clips['000']['seed']}) cho cả 4 mốc, tua nhanh khoảng {clips['000']['speed']:.0f}×. Mốc `0` là mạng sau DAgger, trước PPO.", "",
+              *[x for i in range(0, len(clips), 2) for x in gif_rows(list(clips.items())[i:i + 2], nu)],
+              "Hình: bản đồ nhìn từ trên (tán cây mờ, thân cây chấm nâu), quỹ đạo từng UAV theo màu, vòng tròn = bãi đáp, chấm trắng = lidar, khung góc phải = camera tổng hợp trên UAV đầu tiên.", "",
+              "Đây là lượt đầu tiên mà cả 4 mốc đều hạ cánh đủ 3 UAV và đủ ngắn để xem, nên GIF chỉ minh họa cách bay, **không đại diện cho tỉ lệ thành công**. "
+              "Các mốc chọn hướng quét khác nhau, nên thời gian của một lượt không cho biết mốc nào tốt hơn; muốn so sánh hãy xem bảng kiểm định ở trên."]
+    L += ["", "## 6. Hạn chế (đọc trước khi trích số liệu)", "",
           "- **Chính sách lai**, không phải học hoàn toàn từ đầu: bộ hoạch định viết tay đề xuất lệnh (quan sát `plan`), mạng ra lệnh cuối. Độ cao bay và điểm chạm trên bãi của mỗi UAV do số thứ tự của nó quyết định.",
           f"- **Một hạt giống huấn luyện** (seed {a.seed}): chưa biết kết quả dao động bao nhiêu giữa các lần huấn luyện.",
           "- Nhánh hạ cánh " + ("cũng được PPO chỉnh (`--no-freeze-land`)." if a.no_freeze_land else "được giữ nguyên (`freeze_landing`) trong lúc PPO tinh chỉnh, để giữ chạm đất êm."),
           "- Lúc tìm bãi, UAV bay **trên** tán cây (khoảng 25–30 m), nên không so trực tiếp được với bản mức 2 bay dưới tán.",
-          f"- **Liên lạc:** tắt liên lạc (`comm_range = 0`: không gộp bản đồ, không nhận vị trí bãi, không thấy đồng đội qua `others`) thì tỉ lệ cả đội {'giảm' if gain >= 0 else 'tăng'} {dec(abs(gain))} điểm ({pc(M['team_success_all'])} → {pc(N['team_success_all'])}), vùng quét trùng {pc(M['overlap'])} → {pc(N['overlap'])}.",
-          f"- **So với script viết tay:** model {'hơn' if lead > 0 else 'kém'} {dec(abs(lead))} điểm, tức {round(abs(lead) * n / 100)} đội trên {n} ({pc(M['team_success_all'])} so với {pc(H['team_success_all'])}), {verdict}.", "",
-          "## Các mốc trên thế giới kiểm định", "", "| Mốc | Cả đội | Từng UAV | Va chạm | Hết giờ | Vận tốc chạm đất |", "|---|---|---|---|---|---|"]
-    L += [f"| {k} | {pc(m['team_success_all'])} | {pc(m['success'])} | {pc(m['collision'])} | {pc(m['timeout'])} | {nu(m['mean_touch_vz_m_s'], ' m/s')} |" for k, m in out["validation"].items()]
-    clips = read_gifs(a.out)
-    if clips:
-        L += ["", "## Tiến trình huấn luyện (GIF tua nhanh)", "",
-              f"Cùng một episode (seed {clips['000']['seed']}) cho cả 4 mốc, tua nhanh khoảng {clips['000']['speed']:.0f}×. Mốc `0` là mạng sau DAgger, trước PPO.", "",
-              *[x for i in range(0, len(clips), 2) for x in gif_rows(list(clips.items())[i:i + 2], nu)],
-              "Ô màu: vùng đã quét, theo màu UAV quét. Đường trắng: hai UAV đang nghe được nhau. Đĩa vàng chữ H: bãi đáp. Khung nhỏ: phóng to bãi đáp. Cột bên phải: độ cao và trạng thái từng UAV.", "",
-              "Đây là lượt đầu tiên mà cả 4 mốc đều hạ cánh đủ 3 UAV và đủ ngắn để xem, nên GIF chỉ minh họa cách bay, **không đại diện cho tỉ lệ thành công**. "
-              "Các mốc chọn hướng quét khác nhau, nên thời gian của một lượt không cho biết mốc nào tốt hơn; muốn so sánh hãy xem bảng kiểm định ở trên."]
+          "- Liên lạc là lý tưởng trong tầm `60 m` (không mất gói, không trễ, cây và địa hình không che sóng); cảm biến bãi đáp là bộ phát hiện lý tưởng hóa."]
     if a.smoke:
         L.insert(1, "\n> Bản chạy thử (`--smoke`): các con số không có ý nghĩa.")
-    with open(os.path.join(a.out, "report_team.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
 
 
@@ -279,26 +295,38 @@ def read_gifs(out):
 
 
 def rebuild_report(out):
-    """Write report_team.md again from the saved config.json and eval_final.json of a finished run (nothing is evaluated)."""
+    """Write report.md again from the saved config.json and eval_final.json of a finished run (nothing is evaluated)."""
     c = json.load(open(os.path.join(out, "config.json"), encoding="utf-8"))
     report(argparse.Namespace(**dict(c, out=out)), json.load(open(os.path.join(out, "eval_final.json"), encoding="utf-8")), c["gpu"])
 
 
-def curves(out, R, k=15):
+def curves(out, R, k=10):
     if not R:
         return
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    ep = [float(r["episodes"]) for r in R]
-    roll = lambda c: [100 * sum(float(r[c]) * e for r, e in zip(R[max(0, i - k):i + 1], ep[max(0, i - k):i + 1])) / max(1.0, sum(ep[max(0, i - k):i + 1])) for i in range(len(R))]
-    x = [float(r["minutes"]) for r in R]
-    fig, ax = plt.subplots(figsize=(8, 4.2))
-    for c, col, lab in (("success", "#2a7f62", "landed"), ("collision", "#c0392b", "collision"), ("truncated", "#8e8e8e", "timeout")):
-        ax.plot(x, roll(c), color=col, lw=1.8, label=lab)
-    ax.set(xlabel="PPO minutes", ylabel="% of UAVs (training, with exploration noise)", ylim=(0, 100))
-    ax.grid(alpha=0.25); ax.legend(frameon=False)
-    fig.tight_layout(); fig.savefig(os.path.join(out, "curves.png"), dpi=140); plt.close(fig)
+    import numpy as np
+    it = np.array([float(r["steps"]) for r in R]) / 1e6
+    sm = lambda y, w=k: np.convolve(y, np.ones(w) / w, "valid") if len(y) >= w else np.asarray(y)
+    fig, ax = plt.subplots(2, 3, figsize=(15, 7.5))
+    for col, c in (("success", "tab:green"), ("collision", "tab:red"), ("truncated", "tab:gray")):
+        y = np.array([float(r[col]) for r in R]); ax[0, 0].plot(it[len(it) - len(sm(y)):], sm(y), c, label=col)
+    ax[0, 0].set(title="tỉ lệ kết thúc theo kiểu (cửa sổ trượt)", xlabel="bước (triệu)", ylim=(-0.02, 1.02)); ax[0, 0].legend()
+    for col in [c for c in R[0] if c.startswith("reward_")]:
+        y = np.array([float(r[col]) for r in R]); ax[0, 1].plot(it[len(it) - len(sm(y)):], sm(y), label=col[7:])
+    ax[0, 1].set(title="thưởng trung bình mỗi bước", xlabel="bước (triệu)"); ax[0, 1].legend()
+    for col in [c for c in R[0] if c.endswith("_entropy")]:
+        ax[0, 2].plot(it, [float(r[col]) for r in R], label=col[:-8])
+    ax[0, 2].set(title="entropy chính sách", xlabel="bước (triệu)"); ax[0, 2].legend()
+    for col in [c for c in R[0] if c.endswith("_value_loss")]:
+        ax[1, 0].plot(it, [float(r[col]) for r in R], label=col[:-11])
+    ax[1, 0].set(title="value loss", xlabel="bước (triệu)", yscale="log"); ax[1, 0].legend()
+    for col in [c for c in R[0] if c.endswith("_approx_kl")]:
+        ax[1, 1].plot(it, [float(r[col]) for r in R], label=col[:-10])
+    ax[1, 1].set(title="approx KL mỗi lần cập nhật", xlabel="bước (triệu)"); ax[1, 1].legend()
+    ax[1, 2].plot(it, [float(r["sps"]) for r in R]); ax[1, 2].set(title="tốc độ thu mẫu (agent-bước / giây)", xlabel="bước (triệu)")
+    fig.suptitle("team_survey_land (3 UAV)"); fig.tight_layout(); fig.savefig(os.path.join(out, "curves.png"), dpi=90); plt.close(fig)
 
 
 if __name__ == "__main__":

@@ -1,38 +1,38 @@
 {
  "stage_000.gif": {
   "checkpoint": "dagger.pt",
-  "seed": 2003,
+  "seed": 2009,
   "all_landed": true,
-  "episode_s": 78.6,
-  "first_detection_s": 34.0,
+  "episode_s": 56.8,
+  "first_detection_s": 10.0,
   "speed": 7.14,
-  "gif_s": 12.3
+  "gif_s": 9.6
  },
  "stage_025.gif": {
   "checkpoint": "ppo_025.pt",
-  "seed": 2003,
+  "seed": 2009,
   "all_landed": true,
-  "episode_s": 90.0,
-  "first_detection_s": 25.6,
+  "episode_s": 55.8,
+  "first_detection_s": 9.9,
   "speed": 7.14,
-  "gif_s": 13.8
+  "gif_s": 9.5
  },
  "stage_050.gif": {
   "checkpoint": "ppo_050.pt",
-  "seed": 2003,
+  "seed": 2009,
   "all_landed": true,
-  "episode_s": 66.6,
-  "first_detection_s": 20.7,
+  "episode_s": 55.6,
+  "first_detection_s": 8.3,
   "speed": 7.14,
-  "gif_s": 10.6
+  "gif_s": 9.5
  },
  "stage_100.gif": {
   "checkpoint": "ppo_100.pt",
-  "seed": 2003,
+  "seed": 2009,
   "all_landed": true,
-  "episode_s": 74.6,
-  "first_detection_s": 39.2,
+  "episode_s": 56.6,
+  "first_detection_s": 8.6,
   "speed": 7.14,
-  "gif_s": 11.7
+  "gif_s": 9.6
  }
 }

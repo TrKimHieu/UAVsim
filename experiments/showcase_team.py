@@ -112,15 +112,16 @@ def frame(env, base, trail, speed, px):
 
 
 @torch.no_grad()
-def fly(ppo, seed, device, render=False, px=560, stride=5, speed=7.0):
+def fly(ppo, seed, device, render=False, px=560, stride=5, speed=7.0, style="classic"):
     """One episode. Returns (all landed, seconds, seconds of the first detection, frames). Drawing only reads the simulation."""
     env, _ = build(T.TASK, device, 1, seed, auto_reset=False)
     pol = ppo.policy(deterministic=True)
     obs, _ = env.reset(seed=seed)
-    base = viz._Base(env, 0, px) if render else None
+    base = viz._Base(env, 0, px) if render and style == "grid" else None
+    snap = (lambda: env.render(px=px)) if style == "classic" else (lambda: frame(env, base, trail, speed, px))
     trail, frames, found = [env.sim.pos[0].cpu().numpy().copy()], [], None
     if render:
-        frames.append(frame(env, base, trail, speed, px))
+        frames.append(snap())
     for k in range(int(env.episode_s / env.dt)):
         obs, *_, info = env.step(pol(obs, env))
         trail.append(env.sim.pos[0].cpu().numpy().copy())
@@ -128,9 +129,11 @@ def fly(ppo, seed, device, render=False, px=560, stride=5, speed=7.0):
             found = env.sim.t
         done = bool(info["env_done"][0])
         if render and ((k + 1) % stride == 0 or done):
-            frames.append(frame(env, base, trail, speed, px))
+            frames.append(snap())
         if done:
             break
+    if render and style == "classic":
+        frames.extend([frames[-1]] * 6)
     return bool(env.task.success()[0].all()), env.sim.t, found, frames
 
 
@@ -164,6 +167,7 @@ def main():
     ap.add_argument("--stride", type=int, default=5, help="control steps (0.1 s) between two frames")
     ap.add_argument("--speed", type=float, default=7.0, help="playback speed, x real time")
     ap.add_argument("--px", type=int, default=560)
+    ap.add_argument("--style", choices=("classic", "grid"), default="classic")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
     env, spec = build(T.TASK, a.device, 1, 0)
@@ -185,8 +189,8 @@ def main():
         raise SystemExit("no suitable episode; raise --max-tries or --max-s")
     info = {}
     for p, (ck, gif) in zip(nets, jobs):
-        ok, t, found, frames = fly(p, seed, a.device, True, a.px, a.stride, speed)
-        save_gif(frames, gif, ms)
+        ok, t, found, frames = fly(p, seed, a.device, True, a.px, a.stride, speed, a.style)
+        viz.save_gif(frames, gif, fps=1000.0 / ms) if a.style == "classic" else save_gif(frames, gif, ms)
         info[os.path.basename(gif)] = dict(checkpoint=os.path.basename(ck), seed=seed, all_landed=ok, episode_s=round(t, 1), first_detection_s=round(found, 1),
                                            speed=round(speed, 2), gif_s=round((len(frames) - 1) * ms / 1000 + 1.2, 1))
         print(gif, info[os.path.basename(gif)], f"{os.path.getsize(gif) / 1e6:.1f} MB", flush=True)

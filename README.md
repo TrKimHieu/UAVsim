@@ -142,7 +142,7 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 |---|
 | ![](docs/media/team_survey_land.gif) |
 
-*Ô màu: vùng đã quét, theo màu UAV quét. Đường trắng: hai UAV đang nghe được nhau. Khung nhỏ: phóng to bãi đáp. Cột bên phải: độ cao và trạng thái từng UAV. Một episode thành công được chọn (seed 2010, dài 79 s), không đại diện cho tỉ lệ thành công.*
+*Bản đồ nhìn từ trên (tán cây mờ, thân cây chấm nâu), quỹ đạo từng UAV, vòng tròn = bãi đáp, chấm trắng = lidar, khung góc phải = camera tổng hợp trên UAV đầu tiên. Một episode thành công được chọn (seed 2010, dài 76,4 s, tua nhanh ~7×), không đại diện cho tỉ lệ thành công.*
 
 ### Kết quả mức 3
 
@@ -160,7 +160,7 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 | Thời gian hạ cánh | 64,6 s | 82,4 s | 65,6 s |
 | Vận tốc chạm đất, trung bình / lớn nhất | 0,10 / 0,26 m/s | 0,10 / 0,26 m/s | 0,10 / 0,10 m/s |
 
-Sai số chuẩn của tỉ lệ cả đội khoảng ±1,7 điểm. Huấn luyện: DAgger 45 phút rồi PPO 90 phút trên Colab Tesla T4, chọn mốc `ppo_050` trên thế giới kiểm định riêng (`888`). Báo cáo đầy đủ và GIF từng mốc: [`reports/team_survey_land/report_team.md`](reports/team_survey_land/report_team.md).
+Sai số chuẩn của tỉ lệ cả đội khoảng ±1,7 điểm. Huấn luyện: DAgger 45 phút rồi PPO 90 phút trên Colab Tesla T4, chọn mốc `ppo_050` trên thế giới kiểm định riêng (`888`). Báo cáo đầy đủ và GIF từng mốc: [`reports/team_survey_land/report.md`](reports/team_survey_land/report.md).
 
 **Đọc trước khi trích số liệu:**
 
@@ -233,7 +233,7 @@ obs, reward, terminated, truncated, info = env.step(action)   # reward (256, 3);
 python experiments/train_team_survey.py --out outputs/exp/team_s0 --dagger-minutes 45 --ppo-minutes 90 --envs 128 --device cuda
 ```
 
-Chạy lại cùng lệnh thì học tiếp từ checkpoint gần nhất. Kết quả: `checkpoints/best.pt`, `eval_final.json`, `report_team.md` (kèm đối chứng tắt liên lạc trên cùng `best.pt`), `train_log.csv`, `curves.png`. PPO **khóa nhánh hạ cánh** để giữ độ êm (bỏ khóa bằng `--no-freeze-land`). Trên Colab: `python scripts/pack_colab.py` rồi tải lên `team_survey_colab.ipynb` (xem [docs/KAGGLE.md](docs/KAGGLE.md)). Dựng lại GIF: `python experiments/showcase_team.py --run <thư mục kết quả>`.
+Chạy lại cùng lệnh thì học tiếp từ checkpoint gần nhất. Kết quả: `checkpoints/best.pt`, `eval_final.json`, `report.md` (kèm đối chứng tắt liên lạc trên cùng `best.pt`), `train_log.csv`, `curves.png`. PPO **khóa nhánh hạ cánh** để giữ độ êm (bỏ khóa bằng `--no-freeze-land`). Trên Colab: `python scripts/pack_colab.py` rồi tải lên `team_survey_colab.ipynb` (xem [docs/KAGGLE.md](docs/KAGGLE.md)). Dựng lại GIF: `python experiments/showcase_team.py --run <thư mục kết quả>`.
 
 Bộ nhớ và script viết tay (`policies.team_pilot`), mỗi UAV chỉ dùng thông tin của chính nó:
 

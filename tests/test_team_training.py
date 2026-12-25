@@ -152,7 +152,7 @@ def test_training_script_runs_every_stage_and_resumes(tmp_path):
     ck = os.path.join(out, "checkpoints")
     assert {f"{n}.pt" for n in (*T.STAGES, "best")} <= set(os.listdir(ck))
     assert set(first["summary"]) == {"trained", "trained_no_comm", "team_pilot"} and first["summary"]["trained_no_comm"]["link_rate_at_end"] == 0.0
-    for f in ("eval_final.json", "report_team.md", "train_log.csv", "config.json"):
+    for f in ("eval_final.json", "report.md", "train_log.csv", "config.json"):
         assert os.path.getsize(os.path.join(out, f)) > 0
     # an interrupted PPO stage: the last mark is missing, the periodic checkpoint is there
     os.rename(os.path.join(ck, "ppo_100.pt"), os.path.join(ck, "ppo_part.pt"))
@@ -163,7 +163,7 @@ def test_training_script_runs_every_stage_and_resumes(tmp_path):
     log = open(os.path.join(out, "progress.log"), encoding="utf-8").read()
     assert "continuing PPO after" in log and os.path.getmtime(os.path.join(ck, "dagger.pt")) == dagger
     assert json.load(open(os.path.join(out, "eval_final.json"), encoding="utf-8"))["summary"]["trained"]["episodes"] == 2
-    report = open(os.path.join(out, "report_team.md"), encoding="utf-8").read()
-    os.remove(os.path.join(out, "report_team.md"))
+    report = open(os.path.join(out, "report.md"), encoding="utf-8").read()
+    os.remove(os.path.join(out, "report.md"))
     T.rebuild_report(out)                                                    # the report comes back from the saved numbers alone
-    assert open(os.path.join(out, "report_team.md"), encoding="utf-8").read() == report and "Script viết tay" in report
+    assert open(os.path.join(out, "report.md"), encoding="utf-8").read() == report and "Script viết tay" in report
