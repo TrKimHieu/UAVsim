@@ -7,3 +7,6 @@ __pycache__/
 *.egg-info/
 .claude/settings.local.json
 .claude/
+team_survey_src.zip
+team_survey_colab.ipynb
+team_survey_ket_qua.zip

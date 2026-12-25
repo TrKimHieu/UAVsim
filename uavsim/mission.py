@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 
 import torch
 
+from .guidance import Guidance
 from .sensors import SensorCfg, rot
 from .task import Task, _spec
 
@@ -543,8 +544,10 @@ class TeamSurveyLandTask(SurveyLandTask):
     hand over the pad position to those who do not know it, and are seen in `others`. Nothing else is shared.
     Each UAV has its own map (`belief`) and pad estimate. `visited` (E, g, g) is what the team really covered: it pays the cover reward
     (only cells new to the TEAM, so re-scanning a teammate's area earns nothing) and is never observed.
-    obs: SurveyLandTask's (`visited` = own map) + others (4 (D-1)): per teammate body-frame x, y, height difference / 100 m, heard flag.
-    reward: SurveyLandTask's, with found_bonus paid once, at the team's first detection, to the finder + team_bonus - w_near closeness."""
+    obs: SurveyLandTask's (`visited` = own map) + others (4 (D-1)): per teammate body-frame x, y, height difference / 100 m, heard flag;
+    and the UAV's own memory and plan (uavsim/guidance.py): free_dist (96), search_goal (3), terrain (3), plan (4).
+    reward: SurveyLandTask's, with found_bonus paid once, at the team's first detection, to the finder + team_bonus - w_near closeness;
+    the yaw-rate penalty is refunded while the UAV does not know the pad."""
     name = "team_survey_land"
     multi = True
 
@@ -561,9 +564,10 @@ class TeamSurveyLandTask(SurveyLandTask):
         self.links = torch.zeros(E, D, D, dtype=torch.bool, device=dev)
         self.any_found = torch.zeros(E, dtype=torch.bool, device=dev)
         self._team_first = torch.zeros(E, dtype=torch.bool, device=dev)
+        self.guide = Guidance(env, self)
 
     def obs_spec(self):
-        return {**super().obs_spec(), "others": _spec((4 * (self.env.cfg.n_uav - 1),), -1.5, 1.5)}
+        return {**super().obs_spec(), "others": _spec((4 * (self.env.cfg.n_uav - 1),), -1.5, 1.5), **self.guide.obs_spec(_spec)}
 
     def _spawn(self, m):
         """A pad at least min_pad_dist from EVERY UAV; when the world has none, the pool spot whose nearest UAV is farthest."""
@@ -580,6 +584,7 @@ class TeamSurveyLandTask(SurveyLandTask):
         self.belief, self.seen_by = (self.belief & ~m4) | fp, (self.seen_by & ~m4) | fp
         self.any_found, self._team_first = self.any_found & ~mask, self._team_first & ~mask
         self.links = self._links()
+        self.guide.reset(mask, self.agl)
 
     def _links(self):
         pos = self.env.sim.pos[..., :2]
@@ -605,6 +610,7 @@ class TeamSurveyLandTask(SurveyLandTask):
         self.any_found = self.any_found | first
         self.links = self._links()
         self._share()
+        self.guide.update(self.agl)
 
     def reward(self):
         c, pos = self.c, self.env.sim.pos
@@ -612,7 +618,11 @@ class TeamSurveyLandTask(SurveyLandTask):
         done = (self._succ.all(1) & self._landed.any(1))[:, None].float()
         d = (pos[:, :, None] - pos[:, None]).norm(dim=-1)
         d = d + torch.eye(d.shape[-1], device=d.device) * 1e3
-        return (super().reward() - c.found_bonus * self._found.float() + c.found_bonus * finder
+        # Turning closes the 15 deg beam gaps and sweeps the pad cone, so LandTask's yaw-rate penalty is refunded while the pad is unknown
+        obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
+        yaw_w = (c.w_yaw_rate + self._smooth_s * (c.w_yaw_rate_final - c.w_yaw_rate)) * (1.0 - 0.85 * obs_near)
+        yaw_back = yaw_w * self.env.sim.rates[..., 2].pow(2).clamp(max=4.0) * ~self._was_known
+        return (super().reward() + yaw_back - c.found_bonus * self._found.float() + c.found_bonus * finder
                 + c.team_bonus * done - c.w_near * (c.near_dist - d.amin(-1)).clamp(min=0.0))
 
     def observe(self):
@@ -625,6 +635,7 @@ class TeamSurveyLandTask(SurveyLandTask):
         feat = torch.cat([body * hear, hear], -1)                               # (E, D, D, 4)
         off = ~torch.eye(env.cfg.n_uav, dtype=torch.bool, device=feat.device)
         o["others"] = feat[:, off].reshape(feat.shape[0], env.cfg.n_uav, -1).clamp(-1.5, 1.5)
+        o.update(self.guide.observe())
         return o
 
     def overlap(self):

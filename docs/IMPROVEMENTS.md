@@ -150,6 +150,56 @@ Mỗi seed đánh giá tất định trên **128 episode thế giới mới** (`
 
 ---
 
+## Mức 3 (v0.7.0): 3 UAV cùng tìm bãi đáp rồi cùng hạ cánh (`TeamSurveyLandTask`)
+
+Bài toán khác với `LandTask` ở trên, nên các con số dưới đây không so được với bảng của mức 1.
+
+### Đã làm gì
+
+- **Bộ nhớ riêng của từng UAV (`uavsim/guidance.py`)**: nhớ 100 khung `lidar3d`, giữ 160 điểm gần nhất, tính khoảng trống theo 48 hướng (`free_dist`). Chỉ dùng cảm biến của chính UAV đó và những gì nghe được từ đồng đội trong 60 m (có test).
+- **Tìm bãi có phối hợp**: bản đồ đã quét được gộp giữa các UAV nghe được nhau (`belief`); mỗi UAV nhường vùng gần đồng đội hơn (`search_goal`).
+- **Bộ hoạch định `plan`**: thử 98 vận tốc, mô phỏng độ trễ lệnh thật, chấm độ thoáng, tiến độ và khoảng cách tới đồng đội. Mỗi UAV giữ một độ cao riêng và đáp vào một điểm riêng cách tâm bãi 1,1 m.
+- **Mạng `DualActorCritic`**: một mạng chung cho 3 UAV, có nhánh tìm bãi và nhánh hạ cánh. Mạng nhận `plan` làm quan sát và ra lệnh cuối, nên đây là chính sách **lai**.
+- **Huấn luyện**: DAgger 45 phút theo `team_pilot`, rồi PPO 90 phút (11,5 triệu agent-bước) với bước học nhỏ và nhánh hạ cánh giữ nguyên (`freeze_landing`).
+
+### Kết quả (seed 0, 256 đội, `EVAL_WORLD_SEED = 777000`)
+
+| | Model | Model, tắt liên lạc | Script viết tay |
+|---|---:|---:|---:|
+| Cả đội hạ cánh (%) | **92,6** | 80,9 | 94,1 |
+| Từng UAV hạ cánh (%) | 96,7 | 92,3 | 98,0 |
+| Va chạm mỗi UAV (%) | 1,4 | 2,1 | 1,0 |
+| – tán cây / đồng đội (%) | 1,4 / 0,0 | 1,3 / 0,8 | 1,0 / 0,0 |
+| Hết giờ (%) | 1,8 | 5,6 | 0,9 |
+| Vùng quét trùng (%) | 35,5 | 47,4 | 35,3 |
+| Thấy bãi lần đầu (s) | 27,4 | 37,3 | 28,5 |
+| Thời gian hạ cánh (s) | 64,6 | 82,4 | 65,6 |
+| Vận tốc chạm đất, trung bình / lớn nhất (m/s) | 0,10 / 0,26 | 0,10 / 0,26 | 0,10 / 0,10 |
+| Att rate pha hạ cánh cuối (°/s) | 0,58 | 0,56 | 0,19 |
+
+### Phân tích
+
+- **Liên lạc đóng góp thật.** Cùng một model, tắt liên lạc thì mất 11,7 điểm ở tỉ lệ cả đội. Phần lớn là do hết giờ (1,8% lên 5,6%): các UAV quét lại chỗ của nhau và phải tự tìm bãi. Va chạm với đồng đội cũng xuất hiện (0% lên 0,8%) vì không còn biết đồng đội ở đâu. Va chạm tán cây gần như không đổi.
+- **PPO chưa thêm được gì đo được.** Trong 90 phút PPO, tỉ lệ thành công của từng UAV lúc huấn luyện đứng yên quanh 98%. Trên thế giới kiểm định (64 đội), bản chỉ học bắt chước đã đạt 96,9%, bằng mốc `ppo_050` được chọn. Trên 256 đội, model kém script viết tay 4 đội, nằm trong sai số.
+- **Lý do có thể (chưa kiểm chứng):** mạng đã bắt chước rất sát script viết tay nên còn ít chỗ để cải thiện, và bước học PPO được đặt nhỏ để không làm hỏng chính sách ban đầu.
+- **Chạm đất êm** nhờ giữ nguyên nhánh hạ cánh. Ở mức 2, PPO không khóa nhánh này đã làm chạm đất mạnh hơn.
+
+### Hạn chế
+
+1. Một hạt giống huấn luyện: chưa có độ lệch chuẩn giữa các lần chạy.
+2. Tập kiểm định chỉ có 64 đội, không đủ để phân biệt các mốc 96,9% với nhau.
+3. UAV bay trên tán cây (khoảng 25–30 m) lúc tìm bãi; chưa thử đội bay dưới tán.
+4. Liên lạc là lý tưởng trong tầm 60 m: không mất gói, không trễ, cây và địa hình không che sóng.
+5. Độ cao và điểm đáp do số thứ tự của UAV quyết định, không phải do mạng tự thỏa thuận.
+
+### Hướng tiếp theo
+
+- Huấn luyện thêm seed 1 và 2, và chấm mốc trên nhiều đội hơn.
+- Xem lại các episode va tán cây và hết giờ của model để biết script viết tay sai ở đâu, vì mạng đang thừa hưởng các lỗi đó.
+- Thử liên lạc mất gói hoặc có trễ, và so nhiều giá trị `comm_range`.
+
+---
+
 ## Hạn chế còn tồn tại & Lưu ý (Limitations)
 
 1. **Ưu tiên 3 mới chạy 1 seed (`seed 0`)**: Khác với Ưu tiên 2 đã kiểm chứng 3 seed (`0, 1, 2` — `93.75 ± 1.91%`), bản Ưu tiên 3 mới benchmark trên `seed 0` (`94.53%`), chưa có độ lệch chuẩn qua nhiều seed.

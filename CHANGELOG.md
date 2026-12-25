@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+Huấn luyện mức 3 (3 UAV). `LandTask`, `SurveyLandTask` và `models/land_stage100.pt` không đổi (so từng bit quỹ đạo với 0.6.0).
+
+- `uavsim/guidance.py`: `Guidance` của nhánh `survey_land`, vector hoá theo UAV `(E, D, ...)`: bộ nhớ `lidar3d`, `free_dist`, bản đồ tìm kiếm gộp với `belief`, `terrain`, và bộ hoạch định `plan` có né đồng đội. Chỉ đọc thông tin của chính UAV đó và đồng đội nghe được.
+- `TeamSurveyLandTask`: quan sát thêm `free_dist`, `search_goal`, `terrain`, `plan`; hoàn phạt tốc độ xoay khi chưa biết bãi.
+- `uavsim/rl/ppo.py`: `DualActorCritic`, `PPO.dagger`, `critic_warmup`, CAPS theo pha, `freeze_landing`, học tiếp sau khi bị ngắt (`minutes_done`).
+- `experiments/train_team_survey.py`, `notebooks/colab_team_survey.ipynb`, `scripts/pack_colab.py`, `policies.team_pilot`.
+- `evaluate`: thêm `hit_uav`, `p95_touch_vz_m_s`, `max_touch_vz_m_s`.
+- **Kết quả** (`models/team_survey_land.pt`, `reports/team_survey_land/`): DAgger 45 phút + PPO 90 phút trên Colab T4, seed 0, 256 đội trên `EVAL_WORLD_SEED`:
+  - Model: cả đội **92,6%**, từng UAV 96,7%, va chạm 1,4%, hết giờ 1,8%, chạm đất 0,10 m/s (lớn nhất 0,26 m/s).
+  - Cùng model, tắt liên lạc: cả đội 80,9%, va chạm 2,1%, vùng quét trùng 47,4% (có liên lạc: 35,5%).
+  - Script viết tay `team_pilot`: cả đội 94,1%. PPO **chưa vượt** script viết tay; chênh lệch nằm trong sai số ±1,7 điểm.
+- `experiments/showcase_team.py`: GIF cả đội tua nhanh khoảng 7× (vùng quét, liên lạc, độ cao, phóng to bãi đáp); `docs/media/team_survey_land.gif` và 4 GIF mốc `0/25/50/100`.
+- `train_team_survey.py`: `rebuild_report` viết lại báo cáo từ `eval_final.json`; báo cáo thêm mục "Đọc kết quả thế nào" và bảng GIF.
+
 ## 0.5.0
 - Thêm tác vụ nâng cao **bay xa, khảo sát, rồi hạ cánh** (`UAVSurveyLand-v0`): `SurveyLandTask(LandTask)` trong `uavsim/mission.py` (UAV xuất phát ở độ cao hành trình 25-30 m, cách bãi đáp ≥ 55 m, bãi chưa biết; lưới khảo sát 20×20 bằng `Sensors.pad_footprint`; quan sát thêm `pos`, `heading`, `visited`; thưởng thêm `cover_gain`/`found_bonus`, thưởng tiến về bãi tắt tới khi thấy bãi), `SurveyLandCfg`, hằng số dùng chung `SURVEY_PHYSICS`, `SURVEY_EPISODE_S`.
 - `LandTask.reset` tách `_spawn(mask)` (cách đặt bãi + UAV) để tác vụ khảo sát thay; hành vi `LandTask` không đổi, checkpoint `models/land_stage100.pt` vẫn hợp lệ.

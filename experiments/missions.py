@@ -2,7 +2,7 @@
 
   land   single agent, spawns at a random place in view of a pad, lands softly on it (altitude control, pad sensor)
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import torch
@@ -30,6 +30,7 @@ class Spec:
     make_task: object
     episode_s: float
     roles: dict = None          # group name -> human role
+    ppo_hp: dict = field(default_factory=dict)      # PPO settings of the task's own training script
 
 
 def _specs():
@@ -52,11 +53,14 @@ def _specs():
         ),
         "team_survey_land": Spec(
             "team_survey_land", "Đội UAV cùng khảo sát tìm bãi đáp rồi cùng hạ cánh", TEAM_N_UAV,
-            ["proprio", "pos", "heading", "visited", "others", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
+            ["proprio", "pos", "heading", "visited", "others", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d",
+             "free_dist", "search_goal", "terrain", "plan"],
             {"agent": list(range(TEAM_N_UAV))},                        # one policy shared by all UAVs
             LAND_ENV,
             SURVEY_PHYSICS,
             lambda: TeamSurveyLandTask(TeamSurveyLandCfg()), SURVEY_EPISODE_S,
+            ppo_hp=dict(ego_survey=True, dual_survey=True, gamma=0.995, horizon=64, minibatches=4, hidden=(256, 256), init_log_std=-0.75,
+                        lidar_prox_scale=3.5, caps_survey_scale=0.70),
         ),
     }
 
@@ -159,11 +163,13 @@ def evaluate(env, policy, batches=2, max_steps=None):
                                 timeout=float(cat["truncated"][:, d].float().mean()),
                                 hit_trunk=float(cat["hit_trunk"][:, d].float().mean()),
                                 hit_crown=float(cat["hit_crown"][:, d].float().mean()),
+                                hit_uav=float((cat["collided"][:, d] & ~cat["hit_trunk"][:, d] & ~cat["hit_crown"][:, d]).float().mean()),
                                 bad_touchdown=float(cat["bad_touch"][:, d].float().mean()),
                                 mean_time_success_s=_nanmean(cat["t_end"][:, d][ok_m]),
                                 mean_touch_dist_m=_nanmean(cat["touch_dist"][:, d][ok_m]),
                                 mean_touch_vh_m_s=_nanmean(cat["touch_vh"][:, d][ok_m]),
                                 mean_touch_vz_m_s=_nanmean(cat["touch_vz"][:, d][ok_m]),
+                                p95_touch_vz_m_s=_quantile(cat["touch_vz"][:, d][ok_m], 0.95), max_touch_vz_m_s=_quantile(cat["touch_vz"][:, d][ok_m], 1.0),
                                 mean_action_rate=_nanmean(cat["act_rate"][:, d]),
                                 mean_att_rate_deg_s=_nanmean(cat["att_rate"][:, d]),
                                 mean_yaw_rate_deg_s=_nanmean(cat["yaw_rate"][:, d]),
@@ -183,6 +189,11 @@ def evaluate(env, policy, batches=2, max_steps=None):
     return out
 
 
+def _quantile(x, q):
+    x = x[~torch.isnan(x)]
+    return float(x.quantile(q)) if x.numel() else None
+
+
 def _nanmean(x):
     x = x[~torch.isnan(x)] if x.numel() else x
     return float(x.mean()) if x.numel() else None
@@ -190,4 +201,5 @@ def _nanmean(x):
 
 BASELINES = {"land": {"random": P.random_actions, "scripted_lander (viết tay)": P.scripted_lander},
              "survey_land": {"random": P.random_actions, "lawnmower + hạ cánh hình nón (viết tay)": P.scripted_survey_lander},
-             "team_survey_land": {"random": P.random_actions, "chia dải quét + hạ cánh (viết tay)": P.scripted_team_lander}}
+             "team_survey_land": {"random": P.random_actions, "chia dải quét + hạ cánh (viết tay)": P.scripted_team_lander,
+                                  "team_pilot (viết tay, có bộ nhớ)": P.team_pilot}}

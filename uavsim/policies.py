@@ -141,3 +141,9 @@ def scripted_team_lander(obs, env, spread=1.2, stagger=3.0):
     body = torch.einsum("edji,dj->edi", R, off) / env.sensor_cfg.pad_range
     aim = {**obs, "pad_est": obs["pad_est"] + body * (obs["pad_known"] > 0.5)}
     return scripted_survey_lander(aim, env, hold_agl=24.0 + stagger * torch.arange(D, device=ang.device))
+
+
+def team_pilot(obs, env):
+    """Reference pilot of TeamSurveyLandTask with obstacle memory, a shared search map and teammate avoidance (`uavsim/guidance.py`): the
+    imitation teacher. It uses, per UAV, only what that UAV observes."""
+    return env.task.guide.pilot()

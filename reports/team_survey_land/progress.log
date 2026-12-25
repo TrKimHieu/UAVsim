@@ -1,0 +1,87 @@
+08:03:43 start {'out': '/content/team_run', 'dagger_minutes': 45.0, 'ppo_minutes': 90.0, 'envs': 128, 'eval_envs': 64, 'final_batches': 4, 'seed': 0, 'device': 'cuda', 'save_minutes': 5.0, 'no_freeze_land': False, 'max_eval_steps': None, 'smoke': False} Tesla T4 torch 2.14.1+cu130
+08:04:24 env ready, obs_dim 327 | worlds 128 | UAVs 3
+08:04:45 dagger {'iteration': 1, 'minutes': 0.3478, 'samples': 49152, 'loss': 2.2387, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0}
+08:05:05 dagger {'iteration': 2, 'minutes': 0.685, 'samples': 98304, 'loss': 0.6883, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0}
+08:05:26 dagger {'iteration': 3, 'minutes': 1.028, 'samples': 144885, 'loss': 0.2615, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0}
+08:06:08 dagger {'iteration': 5, 'minutes': 1.7403, 'samples': 215125, 'loss': 0.0878, 'episodes': 48, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:08:02 dagger {'iteration': 10, 'minutes': 3.6248, 'samples': 403853, 'loss': 0.021, 'episodes': 39, 'success': 0.9744, 'collision': 0.0, 'truncated': 0.0}
+08:09:56 dagger {'iteration': 15, 'minutes': 5.525, 'samples': 594246, 'loss': 0.011, 'episodes': 84, 'success': 0.9524, 'collision': 0.0, 'truncated': 0.0476}
+08:11:47 dagger {'iteration': 20, 'minutes': 7.3886, 'samples': 784956, 'loss': 0.0065, 'episodes': 63, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:13:41 dagger {'iteration': 25, 'minutes': 9.2883, 'samples': 978327, 'loss': 0.0042, 'episodes': 42, 'success': 0.9762, 'collision': 0.0238, 'truncated': 0.0}
+08:15:36 dagger {'iteration': 30, 'minutes': 11.1932, 'samples': 1164917, 'loss': 0.0029, 'episodes': 57, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:17:31 dagger {'iteration': 35, 'minutes': 13.1176, 'samples': 1200000, 'loss': 0.0022, 'episodes': 51, 'success': 0.9804, 'collision': 0.0, 'truncated': 0.0196}
+08:19:26 dagger {'iteration': 40, 'minutes': 15.0405, 'samples': 1200000, 'loss': 0.0018, 'episodes': 66, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:21:20 dagger {'iteration': 45, 'minutes': 16.9366, 'samples': 1200000, 'loss': 0.0013, 'episodes': 54, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:23:16 dagger {'iteration': 50, 'minutes': 18.858, 'samples': 1200000, 'loss': 0.0011, 'episodes': 63, 'success': 0.9841, 'collision': 0.0, 'truncated': 0.0159}
+08:25:10 dagger {'iteration': 55, 'minutes': 20.7714, 'samples': 1200000, 'loss': 0.0009, 'episodes': 69, 'success': 0.9855, 'collision': 0.0145, 'truncated': 0.0}
+08:27:05 dagger {'iteration': 60, 'minutes': 22.6868, 'samples': 1200000, 'loss': 0.0007, 'episodes': 66, 'success': 0.9848, 'collision': 0.0152, 'truncated': 0.0}
+08:28:58 dagger {'iteration': 65, 'minutes': 24.574, 'samples': 1200000, 'loss': 0.0006, 'episodes': 72, 'success': 0.9861, 'collision': 0.0, 'truncated': 0.0139}
+08:30:51 dagger {'iteration': 70, 'minutes': 26.4547, 'samples': 1200000, 'loss': 0.0005, 'episodes': 84, 'success': 0.9643, 'collision': 0.0, 'truncated': 0.0357}
+08:32:45 dagger {'iteration': 75, 'minutes': 28.3439, 'samples': 1200000, 'loss': 0.0005, 'episodes': 60, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:34:38 dagger {'iteration': 80, 'minutes': 30.2387, 'samples': 1200000, 'loss': 0.0004, 'episodes': 78, 'success': 0.9872, 'collision': 0.0128, 'truncated': 0.0}
+08:36:32 dagger {'iteration': 85, 'minutes': 32.1391, 'samples': 1200000, 'loss': 0.0004, 'episodes': 63, 'success': 0.9841, 'collision': 0.0159, 'truncated': 0.0}
+08:38:26 dagger {'iteration': 90, 'minutes': 34.0364, 'samples': 1200000, 'loss': 0.0004, 'episodes': 72, 'success': 0.9861, 'collision': 0.0139, 'truncated': 0.0}
+08:40:20 dagger {'iteration': 95, 'minutes': 35.9293, 'samples': 1200000, 'loss': 0.0003, 'episodes': 69, 'success': 0.9855, 'collision': 0.0, 'truncated': 0.0145}
+08:42:14 dagger {'iteration': 100, 'minutes': 37.8381, 'samples': 1200000, 'loss': 0.0003, 'episodes': 69, 'success': 0.971, 'collision': 0.0145, 'truncated': 0.0145}
+08:44:13 dagger {'iteration': 105, 'minutes': 39.8165, 'samples': 1200000, 'loss': 0.0003, 'episodes': 57, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:46:10 dagger {'iteration': 110, 'minutes': 41.7629, 'samples': 1200000, 'loss': 0.0003, 'episodes': 51, 'success': 0.9804, 'collision': 0.0196, 'truncated': 0.0}
+08:48:10 dagger {'iteration': 115, 'minutes': 43.7596, 'samples': 1200000, 'loss': 0.0003, 'episodes': 66, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0}
+08:49:52 ppo {'iteration': 1, 'steps': 24576, 'minutes': 0.1751, 'sps': 2399.6266, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.0492} kl -0.0
+08:50:03 ppo {'iteration': 2, 'steps': 49152, 'minutes': 0.3517, 'sps': 2367.6816, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.0445} kl -0.0
+08:50:13 ppo {'iteration': 3, 'steps': 73728, 'minutes': 0.5233, 'sps': 2447.2879, 'episodes': 0, 'success': 0.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.061} kl -0.0
+08:51:29 ppo {'iteration': 10, 'steps': 245760, 'minutes': 1.7954, 'sps': 2174.1584, 'episodes': 36, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1436} kl -0.0
+08:53:25 ppo {'iteration': 20, 'steps': 491520, 'minutes': 3.7338, 'sps': 2250.3857, 'episodes': 27, 'success': 0.963, 'collision': 0.037, 'truncated': 0.0, 'reward_agent': 0.1053} kl 0.0031
+08:55:21 ppo {'iteration': 30, 'steps': 737280, 'minutes': 5.656, 'sps': 2241.3482, 'episodes': 27, 'success': 0.963, 'collision': 0.037, 'truncated': 0.0, 'reward_agent': 0.1229} kl 0.0032
+08:57:15 ppo {'iteration': 40, 'steps': 983040, 'minutes': 7.5619, 'sps': 2341.7061, 'episodes': 27, 'success': 0.9259, 'collision': 0.0741, 'truncated': 0.0, 'reward_agent': 0.1058} kl 0.0052
+08:59:09 ppo {'iteration': 50, 'steps': 1228800, 'minutes': 9.4526, 'sps': 2428.8338, 'episodes': 6, 'success': 0.5, 'collision': 0.0, 'truncated': 0.5, 'reward_agent': 0.0887} kl 0.0037
+09:01:04 ppo {'iteration': 60, 'steps': 1474560, 'minutes': 11.368, 'sps': 2169.7377, 'episodes': 33, 'success': 0.9394, 'collision': 0.0606, 'truncated': 0.0, 'reward_agent': 0.1023} kl 0.003
+09:02:59 ppo {'iteration': 70, 'steps': 1720320, 'minutes': 13.2952, 'sps': 2145.0274, 'episodes': 30, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1165} kl 0.004
+09:04:53 ppo {'iteration': 80, 'steps': 1966080, 'minutes': 15.1904, 'sps': 2238.1343, 'episodes': 24, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1099} kl 0.0043
+09:06:48 ppo {'iteration': 90, 'steps': 2211840, 'minutes': 17.1095, 'sps': 2125.4129, 'episodes': 36, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1131} kl 0.0044
+09:08:42 ppo {'iteration': 100, 'steps': 2457600, 'minutes': 19.0092, 'sps': 2234.9776, 'episodes': 27, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.0979} kl 0.0035
+09:10:37 ppo {'iteration': 110, 'steps': 2703360, 'minutes': 20.9215, 'sps': 2032.4328, 'episodes': 30, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1188} kl 0.0045
+09:12:32 ppo {'iteration': 120, 'steps': 2949120, 'minutes': 22.8364, 'sps': 2138.2863, 'episodes': 36, 'success': 0.9722, 'collision': 0.0278, 'truncated': 0.0, 'reward_agent': 0.1193} kl 0.0028
+09:14:26 ppo {'iteration': 130, 'steps': 3194880, 'minutes': 24.7451, 'sps': 2264.5162, 'episodes': 18, 'success': 0.8333, 'collision': 0.0, 'truncated': 0.1667, 'reward_agent': 0.0873} kl 0.0045
+09:16:19 ppo {'iteration': 140, 'steps': 3440640, 'minutes': 26.6317, 'sps': 2214.9077, 'episodes': 27, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1165} kl 0.003
+09:18:14 ppo {'iteration': 150, 'steps': 3686400, 'minutes': 28.546, 'sps': 2233.2148, 'episodes': 18, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1094} kl 0.0041
+09:20:09 ppo {'iteration': 160, 'steps': 3932160, 'minutes': 30.4593, 'sps': 2175.9266, 'episodes': 33, 'success': 0.9697, 'collision': 0.0303, 'truncated': 0.0, 'reward_agent': 0.1331} kl 0.0029
+09:22:04 ppo {'iteration': 170, 'steps': 4177920, 'minutes': 32.3809, 'sps': 2085.5515, 'episodes': 39, 'success': 0.9487, 'collision': 0.0513, 'truncated': 0.0, 'reward_agent': 0.1068} kl 0.003
+09:23:59 ppo {'iteration': 180, 'steps': 4423680, 'minutes': 34.2939, 'sps': 2307.0779, 'episodes': 15, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1063} kl 0.0033
+09:25:55 ppo {'iteration': 190, 'steps': 4669440, 'minutes': 36.2198, 'sps': 2103.0354, 'episodes': 45, 'success': 0.9778, 'collision': 0.0, 'truncated': 0.0222, 'reward_agent': 0.1051} kl 0.0025
+09:27:50 ppo {'iteration': 200, 'steps': 4915200, 'minutes': 38.1404, 'sps': 2063.8298, 'episodes': 48, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1151} kl 0.0023
+09:29:44 ppo {'iteration': 210, 'steps': 5160960, 'minutes': 40.0449, 'sps': 2244.3743, 'episodes': 33, 'success': 0.9697, 'collision': 0.0303, 'truncated': 0.0, 'reward_agent': 0.0971} kl 0.0025
+09:31:39 ppo {'iteration': 220, 'steps': 5406720, 'minutes': 41.9633, 'sps': 2193.7795, 'episodes': 42, 'success': 0.9524, 'collision': 0.0238, 'truncated': 0.0238, 'reward_agent': 0.1071} kl 0.0026
+09:33:35 ppo {'iteration': 230, 'steps': 5652480, 'minutes': 43.8927, 'sps': 2190.889, 'episodes': 33, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1031} kl 0.0026
+09:35:31 ppo {'iteration': 240, 'steps': 5898240, 'minutes': 45.8178, 'sps': 2124.8434, 'episodes': 45, 'success': 0.9778, 'collision': 0.0222, 'truncated': 0.0, 'reward_agent': 0.1157} kl 0.0025
+09:37:26 ppo {'iteration': 250, 'steps': 6144000, 'minutes': 47.7449, 'sps': 2325.6672, 'episodes': 15, 'success': 0.8667, 'collision': 0.0, 'truncated': 0.1333, 'reward_agent': 0.0981} kl 0.0022
+09:39:24 ppo {'iteration': 260, 'steps': 6389760, 'minutes': 49.7086, 'sps': 2147.5333, 'episodes': 33, 'success': 0.9091, 'collision': 0.0, 'truncated': 0.0909, 'reward_agent': 0.1116} kl 0.0023
+09:41:20 ppo {'iteration': 270, 'steps': 6635520, 'minutes': 51.6359, 'sps': 2217.7706, 'episodes': 21, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1077} kl 0.0021
+09:43:15 ppo {'iteration': 280, 'steps': 6881280, 'minutes': 53.5523, 'sps': 2146.1509, 'episodes': 33, 'success': 0.9697, 'collision': 0.0303, 'truncated': 0.0, 'reward_agent': 0.0936} kl 0.0017
+09:45:10 ppo {'iteration': 290, 'steps': 7127040, 'minutes': 55.4785, 'sps': 2146.0893, 'episodes': 33, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1144} kl 0.002
+09:47:07 ppo {'iteration': 300, 'steps': 7372800, 'minutes': 57.4195, 'sps': 2136.7311, 'episodes': 39, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1072} kl 0.0017
+09:49:01 ppo {'iteration': 310, 'steps': 7618560, 'minutes': 59.324, 'sps': 2258.1999, 'episodes': 27, 'success': 0.963, 'collision': 0.037, 'truncated': 0.0, 'reward_agent': 0.1102} kl 0.0017
+09:50:55 ppo {'iteration': 320, 'steps': 7864320, 'minutes': 61.2187, 'sps': 2329.342, 'episodes': 24, 'success': 0.9583, 'collision': 0.0417, 'truncated': 0.0, 'reward_agent': 0.1183} kl 0.0015
+09:52:49 ppo {'iteration': 330, 'steps': 8110080, 'minutes': 63.1234, 'sps': 2207.2629, 'episodes': 30, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1218} kl 0.0018
+09:54:44 ppo {'iteration': 340, 'steps': 8355840, 'minutes': 65.0471, 'sps': 2296.5846, 'episodes': 18, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1082} kl 0.0015
+09:56:40 ppo {'iteration': 350, 'steps': 8601600, 'minutes': 66.9745, 'sps': 2352.2941, 'episodes': 18, 'success': 0.9444, 'collision': 0.0, 'truncated': 0.0556, 'reward_agent': 0.0921} kl 0.0014
+09:58:36 ppo {'iteration': 360, 'steps': 8847360, 'minutes': 68.9027, 'sps': 2104.1293, 'episodes': 39, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1207} kl 0.0015
+10:00:32 ppo {'iteration': 370, 'steps': 9093120, 'minutes': 70.8389, 'sps': 2140.9275, 'episodes': 45, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1292} kl 0.0023
+10:02:28 ppo {'iteration': 380, 'steps': 9338880, 'minutes': 72.7805, 'sps': 2251.0466, 'episodes': 27, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1062} kl 0.0014
+10:04:23 ppo {'iteration': 390, 'steps': 9584640, 'minutes': 74.692, 'sps': 2166.4002, 'episodes': 36, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1271} kl 0.0011
+10:06:20 ppo {'iteration': 400, 'steps': 9830400, 'minutes': 76.6402, 'sps': 2242.4224, 'episodes': 27, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.121} kl 0.0013
+10:08:18 ppo {'iteration': 410, 'steps': 10076160, 'minutes': 78.6161, 'sps': 2188.5496, 'episodes': 24, 'success': 0.9583, 'collision': 0.0417, 'truncated': 0.0, 'reward_agent': 0.1222} kl 0.0011
+10:10:16 ppo {'iteration': 420, 'steps': 10321920, 'minutes': 80.5767, 'sps': 2256.3719, 'episodes': 18, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.0966} kl 0.0012
+10:12:13 ppo {'iteration': 430, 'steps': 10567680, 'minutes': 82.5286, 'sps': 2052.2343, 'episodes': 48, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1552} kl 0.0012
+10:14:10 ppo {'iteration': 440, 'steps': 10813440, 'minutes': 84.4789, 'sps': 2206.3004, 'episodes': 18, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1254} kl 0.0011
+10:16:09 ppo {'iteration': 450, 'steps': 11059200, 'minutes': 86.4559, 'sps': 2202.6249, 'episodes': 18, 'success': 0.9444, 'collision': 0.0556, 'truncated': 0.0, 'reward_agent': 0.0939} kl 0.0009
+10:18:05 ppo {'iteration': 460, 'steps': 11304960, 'minutes': 88.39, 'sps': 2186.1496, 'episodes': 24, 'success': 1.0, 'collision': 0.0, 'truncated': 0.0, 'reward_agent': 0.1074} kl 0.001
+10:24:27 VAL dagger {'team_success_all': 0.969, 'success': 0.99, 'collision': 0.01, 'hit_trunk': 0.0, 'hit_crown': 0.01, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.0, 'mean_time_success_s': 65.884, 'coverage_at_end': 0.793, 'overlap': 0.358, 'link_rate_at_end': 1.0, 'time_to_first_detection_s': 27.664, 'mean_touch_vz_m_s': 0.106, 'max_touch_vz_m_s': 0.199, 'mean_touch_dist_m': 1.102, 'term_att_rate_deg_s': 0.594}
+10:29:01 VAL ppo_025 {'team_success_all': 0.969, 'success': 0.969, 'collision': 0.0, 'hit_trunk': 0.0, 'hit_crown': 0.0, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.031, 'mean_time_success_s': 58.757, 'coverage_at_end': 0.777, 'overlap': 0.342, 'link_rate_at_end': 0.974, 'time_to_first_detection_s': 23.317, 'mean_touch_vz_m_s': 0.103, 'max_touch_vz_m_s': 0.189, 'mean_touch_dist_m': 1.101, 'term_att_rate_deg_s': 0.64}
+10:33:34 VAL ppo_050 {'team_success_all': 0.969, 'success': 0.99, 'collision': 0.005, 'hit_trunk': 0.0, 'hit_crown': 0.005, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.005, 'mean_time_success_s': 60.724, 'coverage_at_end': 0.775, 'overlap': 0.334, 'link_rate_at_end': 1.0, 'time_to_first_detection_s': 24.166, 'mean_touch_vz_m_s': 0.107, 'max_touch_vz_m_s': 0.251, 'mean_touch_dist_m': 1.1, 'term_att_rate_deg_s': 0.554}
+10:38:05 VAL ppo_075 {'team_success_all': 0.906, 'success': 0.964, 'collision': 0.01, 'hit_trunk': 0.0, 'hit_crown': 0.01, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.026, 'mean_time_success_s': 64.177, 'coverage_at_end': 0.801, 'overlap': 0.359, 'link_rate_at_end': 0.979, 'time_to_first_detection_s': 28.47, 'mean_touch_vz_m_s': 0.104, 'max_touch_vz_m_s': 0.177, 'mean_touch_dist_m': 1.099, 'term_att_rate_deg_s': 0.557}
+10:42:37 VAL ppo_100 {'team_success_all': 0.969, 'success': 0.974, 'collision': 0.0, 'hit_trunk': 0.0, 'hit_crown': 0.0, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.026, 'mean_time_success_s': 64.806, 'coverage_at_end': 0.798, 'overlap': 0.355, 'link_rate_at_end': 0.99, 'time_to_first_detection_s': 27.202, 'mean_touch_vz_m_s': 0.107, 'max_touch_vz_m_s': 0.288, 'mean_touch_dist_m': 1.105, 'term_att_rate_deg_s': 0.602}
+10:42:37 chosen ppo_050
+11:00:15 FINAL trained 256 episodes {'team_success_all': 0.926, 'success': 0.967, 'collision': 0.014, 'hit_trunk': 0.0, 'hit_crown': 0.014, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.018, 'mean_time_success_s': 64.574, 'coverage_at_end': 0.803, 'overlap': 0.355, 'link_rate_at_end': 0.982, 'time_to_first_detection_s': 27.433, 'mean_touch_vz_m_s': 0.105, 'max_touch_vz_m_s': 0.262, 'mean_touch_dist_m': 1.099, 'term_att_rate_deg_s': 0.582, 'comm_range': 60.0}
+11:18:10 FINAL trained_no_comm 256 episodes {'team_success_all': 0.809, 'success': 0.923, 'collision': 0.021, 'hit_trunk': 0.0, 'hit_crown': 0.013, 'hit_uav': 0.008, 'bad_touchdown': 0.0, 'timeout': 0.056, 'mean_time_success_s': 82.377, 'coverage_at_end': 0.861, 'overlap': 0.474, 'link_rate_at_end': 0.0, 'time_to_first_detection_s': 37.323, 'mean_touch_vz_m_s': 0.103, 'max_touch_vz_m_s': 0.259, 'mean_touch_dist_m': 1.099, 'term_att_rate_deg_s': 0.564, 'comm_range': 0.0}
+11:35:25 FINAL team_pilot 256 episodes {'team_success_all': 0.941, 'success': 0.98, 'collision': 0.01, 'hit_trunk': 0.0, 'hit_crown': 0.01, 'hit_uav': 0.0, 'bad_touchdown': 0.0, 'timeout': 0.009, 'mean_time_success_s': 65.582, 'coverage_at_end': 0.797, 'overlap': 0.353, 'link_rate_at_end': 0.995, 'time_to_first_detection_s': 28.468, 'mean_touch_vz_m_s': 0.102, 'max_touch_vz_m_s': 0.105, 'mean_touch_dist_m': 1.099, 'term_att_rate_deg_s': 0.195, 'comm_range': 60.0}
+11:35:26 ALL DONE

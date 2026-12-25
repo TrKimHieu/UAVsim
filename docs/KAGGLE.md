@@ -138,3 +138,11 @@ CPU chậm hơn GPU nhiều: đủ để kiểm tra luồng chạy, **không đ�
 | Hết giờ phiên giữa chừng | Giảm `--minutes`; checkpoint các mốc 25%, 50% đã lưu trong `checkpoints/` nhưng chỉ tải được nếu phiên đã **commit** |
 | Chạy xong nhưng không thấy file | Chưa Save Version (mục 3) hoặc `--out` không nằm dưới `/kaggle/working/` |
 | `UnicodeEncodeError` khi in tiếng Việt | Đặt `PYTHONIOENCODING=utf-8` trước lệnh `python` |
+
+## Mức 3 trên Colab T4: 3 UAV (`team_survey_land`)
+
+1. Trên máy: `python scripts/pack_colab.py`. Lệnh này tạo ở thư mục gốc `team_survey_src.zip` (mã nguồn sạch) và `team_survey_colab.ipynb` (notebook đã nhúng sẵn mã nguồn).
+2. Mở <https://colab.research.google.com/>, **Upload notebook**, chọn `team_survey_colab.ipynb` (T4 đã đặt sẵn), rồi **Runtime → Run all**. Nếu dùng thẳng `notebooks/colab_team_survey.ipynb` thì ô 1 sẽ hỏi file `team_survey_src.zip`.
+3. Khoảng 3-4 giờ: DAgger 45 phút, PPO 90 phút, còn lại là chấm điểm. Ô 4 hiện báo cáo và tải `team_survey_ket_qua.zip`.
+
+Bị ngắt mà phiên còn sống: chạy lại ô 3, script học tiếp từ checkpoint gần nhất. Phiên đã bị xoá thì mất hết `/content`.

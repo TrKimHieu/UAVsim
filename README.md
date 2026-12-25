@@ -136,13 +136,45 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 
 ## Mức 3: đội UAV cùng tìm bãi đáp rồi cùng hạ cánh (`TeamSurveyLandTask`)
 
-3 UAV xuất phát ở 3 chỗ ngẫu nhiên trên tán rừng, cùng tìm **một** bãi đáp chưa biết vị trí (cách mọi UAV ≥ 55 m khi thế giới có chỗ như vậy), chỉ liên lạc được trong tầm giới hạn, và **cả 3 phải hạ cánh mềm** trên bãi đó mà không va nhau. **Chưa có chính sách huấn luyện**: đây là môi trường để bạn tự huấn luyện.
+3 UAV xuất phát ở 3 chỗ ngẫu nhiên trên tán rừng, cùng tìm **một** bãi đáp chưa biết vị trí (cách mọi UAV ≥ 55 m khi thế giới có chỗ như vậy), chỉ liên lạc được trong tầm giới hạn, và **cả 3 phải hạ cánh mềm** trên bãi đó mà không va nhau. Model kèm theo repo ([`models/team_survey_land.pt`](models/team_survey_land.pt)) đưa **cả 3 UAV hạ cánh trong 92,6%** số episode, va chạm 1,4% mỗi UAV.
+
+| Cả đội tìm bãi rồi cùng hạ cánh (model, tua nhanh khoảng 7×) |
+|---|
+| ![](docs/media/team_survey_land.gif) |
+
+*Ô màu: vùng đã quét, theo màu UAV quét. Đường trắng: hai UAV đang nghe được nhau. Khung nhỏ: phóng to bãi đáp. Cột bên phải: độ cao và trạng thái từng UAV. Một episode thành công được chọn (seed 2010, dài 79 s), không đại diện cho tỉ lệ thành công.*
+
+### Kết quả mức 3
+
+256 đội trên thế giới đánh giá cố định (`EVAL_WORLD_SEED = 777000`), cùng thế giới và hạt giống cho cả ba cột, chính sách tất định:
+
+| | **Model** ([`models/team_survey_land.pt`](models/team_survey_land.pt)) | Model, tắt liên lạc | Script viết tay (`team_pilot`) |
+|---|---|---|---|
+| **Cả đội hạ cánh** (`team_success_all`) | **92,6%** | 80,9% | 94,1% |
+| Từng UAV hạ cánh | 96,7% | 92,3% | 98,0% |
+| Va chạm (mỗi UAV) | 1,4% | 2,1% | 1,0% |
+| – tán cây / đồng đội / thân cây | 1,4% / 0% / 0% | 1,3% / 0,8% / 0% | 1,0% / 0% / 0% |
+| Chạm đất lỗi | 0% | 0% | 0% |
+| Hết giờ | 1,8% | 5,6% | 0,9% |
+| Vùng quét trùng (`overlap`) | 35,5% | 47,4% | 35,3% |
+| Thời gian hạ cánh | 64,6 s | 82,4 s | 65,6 s |
+| Vận tốc chạm đất, trung bình / lớn nhất | 0,10 / 0,26 m/s | 0,10 / 0,26 m/s | 0,10 / 0,10 m/s |
+
+Sai số chuẩn của tỉ lệ cả đội khoảng ±1,7 điểm. Huấn luyện: DAgger 45 phút rồi PPO 90 phút trên Colab Tesla T4, chọn mốc `ppo_050` trên thế giới kiểm định riêng (`888`). Báo cáo đầy đủ và GIF từng mốc: [`reports/team_survey_land/report_team.md`](reports/team_survey_land/report_team.md).
+
+**Đọc trước khi trích số liệu:**
+
+1. Đây là **chính sách lai**: bộ hoạch định viết tay đề xuất lệnh (`plan`), mạng ra lệnh cuối. Không phải đội tự học phối hợp từ đầu.
+2. Mới huấn luyện **một hạt giống** (seed 0).
+3. Nhánh hạ cánh được **giữ nguyên** (`freeze_landing`) trong lúc PPO tinh chỉnh, để giữ chạm đất êm.
+4. Lúc tìm bãi, UAV bay **trên tán cây** (khoảng 25–30 m), nên không so trực tiếp được với bản mức 2 bay dưới tán (8–14 m, nhánh `survey_land`).
+5. **Liên lạc có ích rõ rệt:** tắt liên lạc thì tỉ lệ cả đội giảm 11,7 điểm (92,6% xuống 80,9%), vùng quét trùng tăng từ 35,5% lên 47,4%. Nhưng **PPO chưa vượt qua script viết tay** (92,6% so với 94,1%, nằm trong sai số).
 
 | | |
 |---|---|
 | **Tác tử** | 3 (`n_uav ≥ 2`), đồng thời |
 | **Action** (mỗi UAV) | `Box(-1, 1, (4,))`, như `UAVLand-v0` |
-| **Observation** (mỗi UAV) | Của `UAVSurveyLand-v0` (`visited` là bản đồ **riêng** của UAV đó) cộng `others` `(8,)`: với mỗi đồng đội, x, y (hệ thân máy) và chênh cao / 100 m, cờ "đang nghe được"; bằng 0 khi ngoài tầm |
+| **Observation** (mỗi UAV) | Của `UAVSurveyLand-v0` (`visited` là bản đồ **riêng** của UAV đó) cộng `others` `(8,)`: với mỗi đồng đội, x, y (hệ thân máy) và chênh cao / 100 m, cờ "đang nghe được"; bằng 0 khi ngoài tầm. Từ 0.7.0 thêm bộ nhớ của riêng UAV (`uavsim/guidance.py`): `free_dist` `(96,)`, `search_goal` `(3,)`, `terrain` `(3,)`, `plan` `(4,)` |
 | **Tạo môi trường** | `uavsim.gym_api.make_team_survey_land()` (PettingZoo `ParallelEnv`) hoặc `make_team_survey_land_batched(num_envs=256)` (tensor, nhanh) |
 
 ### Chia sẻ thông tin
@@ -165,6 +197,7 @@ Mỗi UAV nhận thưởng hạ cánh của `LandTask`, và:
 | Đội thấy bãi lần đầu (chiếc thấy được nhận) | `+5` |
 | Cả đội đã hạ cánh (chỉ trả được cho chiếc còn đang bay ở bước đó, vì tác tử đã xong không nhận thưởng nữa) | `+20` |
 | Cách đồng đội dưới `near_dist = 1,5 m` | `-0,3 × (1,5 − d)` |
+| Hoàn lại phạt tốc độ xoay của `LandTask` khi chưa biết bãi (xoay để quét kín khe giữa các tia lidar) | `+` đúng phần đã phạt |
 
 Mỗi UAV kết thúc riêng (hạ cánh hoặc va chạm); episode kết thúc khi cả đội xong, hoặc sau 180 s. Thành công đánh giá theo từng UAV (`success`) và cả đội (`team_success_all`).
 
@@ -194,22 +227,35 @@ action = torch.zeros(256, 3, env.action_dim, device=env.cfg.device)
 obs, reward, terminated, truncated, info = env.step(action)   # reward (256, 3); tự reset khi cả đội xong
 ```
 
-Dùng PPO sẵn có (một mạng chung cho cả 3 UAV, actor và critic chỉ nhìn quan sát riêng): `python experiments/run.py --task team_survey_land --minutes 180 --envs 128 --device cuda`.
+**Cách khuyến nghị** là công thức đã dùng cho mức 2: bắt chước script viết tay (DAgger), PPO tinh chỉnh, chọn mốc trên thế giới kiểm định, rồi đánh giá một lần. Một mạng chung cho cả 3 UAV (`DualActorCritic`: nhánh tìm bãi và nhánh hạ cánh), actor và critic chỉ nhìn quan sát riêng:
+
+```bash
+python experiments/train_team_survey.py --out outputs/exp/team_s0 --dagger-minutes 45 --ppo-minutes 90 --envs 128 --device cuda
+```
+
+Chạy lại cùng lệnh thì học tiếp từ checkpoint gần nhất. Kết quả: `checkpoints/best.pt`, `eval_final.json`, `report_team.md` (kèm đối chứng tắt liên lạc trên cùng `best.pt`), `train_log.csv`, `curves.png`. PPO **khóa nhánh hạ cánh** để giữ độ êm (bỏ khóa bằng `--no-freeze-land`). Trên Colab: `python scripts/pack_colab.py` rồi tải lên `team_survey_colab.ipynb` (xem [docs/KAGGLE.md](docs/KAGGLE.md)). Dựng lại GIF: `python experiments/showcase_team.py --run <thư mục kết quả>`.
+
+Bộ nhớ và script viết tay (`policies.team_pilot`), mỗi UAV chỉ dùng thông tin của chính nó:
+
+- **Né cây:** nhớ 100 khung `lidar3d`, chiếu lên ô 0,25 m, giữ 160 điểm gần nhất, tính khoảng trống theo 48 hướng (`free_dist`).
+- **Quét:** bản đồ xác suất đã nhìn thấy, gộp ô đồng đội báo về (`belief`), nhường vùng gần đồng đội hơn (`search_goal`).
+- **Hoạch định:** thử 98 vận tốc, mô phỏng độ trễ lệnh thật, chấm độ thoáng, tiến độ và khoảng cách tới đồng đội nghe được.
+- **Bay và đáp:** UAV `i` giữ độ cao `25,5 + 2,2 i` m trên tán, đáp vào điểm riêng cách tâm bãi 1,1 m, hãm dần tới khoảng 0,1 m/s.
 
 ### Cách so sánh
 
-Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED`), báo cáo: tỉ lệ cả đội và từng UAV hạ cánh, va chạm, thời gian, độ phủ, **vùng quét trùng** (`overlap`). Muốn chứng minh chính sách biết dùng thông tin chia sẻ, chạy lại cùng model với `comm_range = 0`: nếu kết quả không kém đi thì chưa học được.
+Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED`), báo cáo: tỉ lệ cả đội và từng UAV hạ cánh, va chạm, thời gian, độ phủ, **vùng quét trùng** (`overlap`). Muốn chứng minh chính sách biết dùng thông tin chia sẻ, chạy lại cùng model với `comm_range = 0`: nếu kết quả không kém đi thì chưa dùng được. Với model kèm theo, kết quả kém đi 11,7 điểm (bảng ở trên).
 
-### Mốc tham chiếu
+### Mốc yếu ban đầu (0.6.0)
 
-`policies.scripted_team_lander` (mỗi UAV quét một dải, bay ở một độ cao riêng, đáp vào một điểm riêng trên bãi), 128 episode trên `EVAL_WORLD_SEED`:
+`policies.scripted_team_lander`, khác với script viết tay `team_pilot` trong bảng kết quả (mỗi UAV quét một dải, bay ở một độ cao riêng, đáp vào một điểm riêng trên bãi), 128 episode trên `EVAL_WORLD_SEED`:
 
 | | Cả đội hạ cánh | Từng UAV hạ cánh | Va chạm (từng UAV) | Vùng quét trùng |
 |---|---|---|---|---|
 | Liên lạc 60 m | 1,6% | 39,6% | 32,6% | 17,9% |
 | Không liên lạc | 0% | 33,6% | 30,5% | 18,6% |
 
-Đây là **mốc yếu**: va chạm của nó chủ yếu là đâm tán cây. Nó **không chứng minh được** cả đội đáp được một cách đều đặn; test `test_three_uavs_can_all_land_on_one_pad` chỉ chứng minh 3 UAV đáp chung một bãi là khả thi khi đã ở ngay trên bãi.
+Đây là **mốc yếu**: va chạm của nó chủ yếu là đâm tán cây. Test `test_three_uavs_can_all_land_on_one_pad` chỉ chứng minh 3 UAV đáp chung một bãi là khả thi khi đã ở ngay trên bãi.
 
 **Tốc độ mô phỏng** (RTX 4050 Laptop, 128 thế giới): khoảng 1.300 agent-bước/giây. Chậm: 10 triệu bước mất hơn 2 giờ, chưa kể phần cập nhật mạng.
 
@@ -219,6 +265,7 @@ Liên lạc là lý tưởng trong tầm (không mất gói, không trễ, cây 
 
 ## Version History
 
+- **0.7.0**: huấn luyện mức 3: `uavsim/guidance.py` (bộ nhớ, tìm kiếm, né đồng đội), `DualActorCritic` + `PPO.dagger`, `train_team_survey.py`, notebook Colab, model `models/team_survey_land.pt` (cả đội 92,6%, 256 episode). Quan sát của `TeamSurveyLandTask` thêm 4 khóa, thưởng hoàn phạt xoay; `UAVLand-v0` và `UAVSurveyLand-v0` không đổi.
 - **0.6.0**: thêm mức 3 `TeamSurveyLandTask` (3 UAV, liên lạc trong 60 m, gộp bản đồ, cùng hạ cánh), `make_team_survey_land`, `make_team_survey_land_batched`, spec `team_survey_land`. `UAVLand-v0` và `UAVSurveyLand-v0` không đổi.
 - **0.5.0**: thêm `UAVSurveyLand-v0` / `SurveyLandTask` (bay xa, khảo sát lưới 20×20, thấy bãi rồi hạ cánh), `policies.lawnmower` + `scripted_survey_lander`, spec `survey_land`. `UAVLand-v0` không đổi.
 - **0.4.2**: tách linh hoạt né cây (`tau_att = 0,18 s`, `tau_cmd = 0,08 s`, `action_slew = 0,20`, `yaw_rate_max = 0,75`) với phạt mượt `obstacle-aware`/`phase-aware`, mã hoá proximity phi tuyến cho `lidar3d` (`-16/-2/+12°`), rào cản né cây lồi không bão hòa + `crash_tree: 12 → 22`, phễu giảm tốc mềm theo độ cao + trung bình tích lũy thật cho `PadTracker`, lịch `std_anneal` 2 pha và điều chuẩn mượt chính sách CAPS trong PPO. Xem [CHANGELOG.md](CHANGELOG.md).
@@ -272,7 +319,7 @@ uavsim/env.py, gym_api.py     UAVEnv (batch torch) và adapter Gymnasium / Petti
 uavsim/rl/ppo.py     PPO
 uavsim/policies.py   random_actions, scripted_lander (đường cơ sở)
 uavsim/viz.py        render nhìn từ trên + camera -> RGB / GIF
-experiments/         run.py (huấn luyện + đánh giá + GIF + báo cáo), showcase.py, missions.py (cấu hình + giao thức đánh giá)
+experiments/         run.py (huấn luyện + đánh giá + GIF + báo cáo), train_team_survey.py + showcase_team.py (mức 3), showcase.py, missions.py (cấu hình + giao thức đánh giá)
 models/, reports/    checkpoint và báo cáo mẫu
 tests/               kiểm chứng với nghiệm giải tích (vật lý) và bộ kiểm chuẩn Gymnasium/PettingZoo
 ```

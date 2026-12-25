@@ -1,6 +1,6 @@
 # Thiết kế mức 3: đội UAV cùng tìm bãi đáp và hạ cánh
 
-Ngày: 2026-12-24. Trạng thái: đã làm phần môi trường (0.6.0); huấn luyện do người khác làm, giáo trình và bắt chước mốc viết tay chưa làm.
+Ngày: 2026-12-24. Trạng thái: đã làm phần môi trường (0.6.0); phần huấn luyện thêm ở 0.7.0 (2026-12-25): bắt chước thầy viết tay (DAgger) rồi PPO. Khác cách A đã chốt ở dưới: mạng nhận thêm đề xuất của bộ hoạch định (`plan`), nên việc chia vùng một phần do luật viết tay, không hoàn toàn do học.
 
 ## Mục đích
 
