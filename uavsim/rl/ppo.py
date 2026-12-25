@@ -18,7 +18,7 @@ HP = dict(gamma=0.99, lam=0.95, lr=3e-4, lr_final=0.08, lr_schedule="cosine", ep
           horizon=64, hidden=(256, 256), init_log_std=-0.5, min_log_std=-2.8, max_log_std=-0.35, end_max_log_std=-1.95, std_anneal=True,
           std_anneal_start=0.45, lidar_prox_scale=3.5, ego_survey=False, dual_survey=False, caps_t=0.15, caps_s=0.10, caps_eps=0.05,
           squash=True, norm_obs=True, norm_rew=True, clip_v=True, target_kl=0.03,
-          caps_survey_scale=1.0, bc_policy=None, bc_rollouts=0, bc_epochs=12, bc_lr=1e-3, bc_noise=0.05,
+          caps_survey_scale=1.0, progress_start=0.0, bc_policy=None, bc_rollouts=0, bc_epochs=12, bc_lr=1e-3, bc_noise=0.05,
           bc_log_std_s=-1.35, bc_log_std_l=-1.55, critic_warmup=0)
 
 
@@ -548,6 +548,60 @@ class PPO:
             self._ret_run[n].zero_()
         return bc_stats
 
+    def dagger(self, expert_fn, iterations=None, minutes=None, warm=6, expert_share=0.2, steps=128, epochs_per_iter=1.0, lr=1e-3, lr_final=1e-4,
+               batch=8192, cap=1_200_000, callback=None):
+        """Imitation with dataset aggregation: the network flies (after `warm` iterations flown by the expert), the expert labels every visited
+        state, and the policy is regressed on everything collected so far. Unlike plain behaviour cloning it learns to recover from its own
+        mistakes. Every env is flown by the expert with probability `expert_share` per iteration."""
+        env, hp, t0, it, log = self.env, self.hp, time.time(), 0, []
+        assert len(self.groups) == 1, "dagger supports one agent group"
+        (n, idx), = self.groups.items()
+        net = self.nets[n]
+        params = [p for k, p in net.named_parameters() if not k.startswith(("v", "log_std"))]
+        opt = torch.optim.Adam(params, lr=lr, eps=1e-5)
+        half = torch.float16 if str(self.dev).startswith("cuda") else torch.float32
+        X = torch.zeros(cap, self.enc.dim, dtype=half, device=self.dev)
+        A = torch.zeros(cap, env.action_dim, dtype=half, device=self.dev)
+        w = torch.tensor([3.0, 3.0, 0.5, 1.5][:env.action_dim], device=self.dev)
+        fill = ptr = 0
+        self.obs, _ = env.reset()
+        while (iterations is None or it < iterations) and (minutes is None or (time.time() - t0) / 60 < minutes):
+            before = {k: v for k, v in env.outcomes.items() if k != "cause"}
+            pilot = torch.rand(env.cfg.n_env, device=self.dev) < (1.0 if it < warm else expert_share)
+            with torch.no_grad():
+                for _ in range(steps):
+                    x = self.enc(self.obs)
+                    a_star = expert_fn(self.obs, env)
+                    act = net.det_action(self._norm_x(x[:, idx], n, update=it < 3 * warm))
+                    m = env.active[:, idx].reshape(-1)
+                    xs, us = x[:, idx].reshape(-1, x.shape[-1])[m], a_star[:, idx].reshape(-1, a_star.shape[-1])[m]
+                    j = (ptr + torch.arange(len(xs), device=self.dev)) % cap
+                    X[j], A[j] = xs.to(half), us.to(half)
+                    ptr, fill = (ptr + len(xs)) % cap, min(cap, fill + len(xs))
+                    self.obs, *_ = env.step(torch.where(pilot[:, None, None], a_star, act))
+            frac = it / iterations if iterations else min(1.0, (time.time() - t0) / 60 / minutes)
+            for g in opt.param_groups:
+                g["lr"] = lr_final + 0.5 * (lr - lr_final) * (1 + math.cos(math.pi * frac))
+            k, tot = max(1, min(400, int(epochs_per_iter * fill / batch))), 0.0
+            for _ in range(k):
+                j = torch.randint(fill, (min(batch, fill),), device=self.dev)
+                loss = ((net.det_action(self._norm_x(X[j].float(), n)) - A[j].float()).pow(2) * w).sum(-1).mean()
+                opt.zero_grad(set_to_none=True); loss.backward()
+                nn.utils.clip_grad_norm_(params, 1.0); opt.step()
+                tot += loss.item()
+            it += 1
+            ep = {q: env.outcomes[q] - before[q] for q in before}
+            e = max(ep["episodes"], 1)
+            row = dict(iteration=it, minutes=(time.time() - t0) / 60, samples=fill, loss=tot / k, episodes=ep["episodes"],
+                       success=ep["success"] / e, collision=ep["collision"] / e, truncated=ep["truncated"] / e)
+            log.append(row)
+            if callback:
+                callback(self, row)
+        self.obs, _ = env.reset()
+        for g in self.groups:
+            self._ret_run[g].zero_()
+        return log
+
     # ---------------------------------------------------------------- acting
     def act(self, x, deterministic=False, update_norm=False):
         """x (E, D, F) -> actions (E, D, A) in [-1, 1], plus per-group (norm_x, raw_u, logp, value)."""
@@ -752,7 +806,8 @@ class PPO:
                 for m in self.nets.values():
                     m.max_log_std = float(cur_max)
             if hasattr(self.env.task, "set_progress"):
-                self.env.task.set_progress(frac)
+                p0 = float(hp.get("progress_start", 0.0))
+                self.env.task.set_progress(p0 + (1.0 - p0) * frac)
             for o in self.opts.values():
                 for g in o.param_groups:
                     g["lr"] = lr

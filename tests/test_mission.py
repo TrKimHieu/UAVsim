@@ -189,9 +189,13 @@ def test_survey_spawn_is_far_from_an_unseen_pad():
     env = survey_env(); obs, _ = env.reset(seed=0); t = env.task
     d = (env.sim.pos[:, 0, :2] - env.sim.pads[:, 0, :2]).norm(dim=-1)
     assert (d >= 30.0 - 1e-3).all(), d                                            # the pad is out of reach of a glance
-    assert (obs["proprio"][..., 5] > 20.0).all()                                  # starts at cruise altitude, above the canopy
+    assert (obs["proprio"][..., 5] >= 7.5).all() and (obs["proprio"][..., 5] <= 14.5).all()  # starts inside/under canopy (v0.4.2 altitude band)
     assert (obs["pad_known"] == 0).all() and (obs["pad_est"] == 0).all()          # nothing leaks about the pad
     assert obs["visited"].shape == (8, 1, 400) and 0 < t.visited.float().mean() < 0.2   # only the start footprint is surveyed
+    # climbing above max_agl is penalized so UAV stays inside the forest envelope
+    t.agl.fill_(10.0); t.prev3 = t.dist3.clone(); r_in = t.reward().mean().item()
+    t.agl.fill_(20.0); t.prev3 = t.dist3.clone(); r_hi = t.reward().mean().item()
+    assert r_hi < r_in - 5.0, (r_in, r_hi)
 
 
 def test_survey_coverage_only_grows_and_pays_only_before_detection():
@@ -254,7 +258,50 @@ def test_survey_init_land_from_v042_matches_land_checkpoint():
     ppo_s.init_land_from(ckpt)
     obs_l, _ = env_l.reset(seed=5)
     obs_l["pad_known"] = torch.ones_like(obs_l["pad_known"])
-    obs_s = {**obs_l, "pos": torch.zeros(2, 1, 2), "heading": torch.tensor([[[1.0, 0.0]], [[1.0, 0.0]]]), "visited": torch.zeros(2, 1, 400)}
+    obs_s = {**obs_l, "pos": torch.zeros(2, 1, 2), "heading": torch.tensor([[[1.0, 0.0]], [[1.0, 0.0]]]), "visited": torch.zeros(2, 1, 400),
+             "free_dist": torch.ones(2, 1, 96), "search_goal": torch.zeros(2, 1, 3), "terrain": torch.zeros(2, 1, 3), "plan": torch.zeros(2, 1, 4)}
     a_l = ppo_l.policy(deterministic=True)(obs_l)
     a_s = ppo_s.policy(deterministic=True)(obs_s)
     assert (a_l - a_s).abs().max() < 1e-5, (a_l - a_s).abs().max()
+
+
+def test_guidance_remembers_a_trunk_and_reports_the_free_distance():
+    """One trunk 5 m ahead on flat ground: once seen, `free_dist` in that body direction is the exact corridor distance, it survives the lidar
+    going blind, the other side stays free, and an env reset forgets it."""
+    from uavsim.guidance import Guidance
+    env = survey_env(); env.reset(seed=0); g = env.task.guide
+    env.sim.yaw.zero_(); g.high = torch.zeros(8, dtype=torch.bool)
+    pos, agl = env.sim.pos[:, 0], torch.full((8,), 4.0)
+    g.buf = torch.full((8, 3, 4, 3), 1e4)
+    g.buf[:, 0, 0] = pos + torch.tensor([5.0, 0.0, 0.0])
+    for _ in range(3):
+        g._obstacles(agl)
+        o = g.observe()["free_dist"][:, 0] * g.reach
+        assert torch.allclose(o[:, 0], torch.full((8,), 5.0 - g.widths[0]), atol=1e-3)                    # straight ahead, corridor 0.8 m
+        assert torch.allclose(o[:, g.n_az], torch.full((8,), 5.0 - g.widths[1]), atol=1e-3)               # corridor 1.3 m
+        assert torch.allclose(o[:, g.n_az // 2], torch.full((8,), g.reach), atol=1e-3)                    # behind: free
+    g.reset(torch.tensor([True] + [False] * 7), agl)
+    o = g.observe()["free_dist"][:, 0] * g.reach
+    assert o[0, 0] == pytest.approx(g.reach) and o[1, 0] == pytest.approx(5.0 - g.widths[0], abs=1e-3)
+
+
+def test_survey_pilot_flies_a_forest_without_hitting_it():
+    import os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
+    from missions import build
+    from uavsim.policies import survey_pilot
+    env, _ = build("survey_land", "cpu", 8, 3, auto_reset=False)
+    obs, _ = env.reset(seed=0)
+    for _ in range(400):
+        obs, *_ = env.step(survey_pilot(obs, env))
+    assert int(env._coll.sum()) == 0 and not bool(env.task._bad_touch.any())       # 40 s under the canopy, real tree density
+
+
+def test_dagger_reduces_the_imitation_loss():
+    from uavsim.policies import survey_pilot
+    from uavsim.rl import PPO
+    env = survey_env(); env.reset(seed=0)
+    keys = ["proprio", "pos", "heading", "visited", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "free_dist", "search_goal", "terrain"]
+    ppo = PPO(env, {"agent": [0]}, keys, horizon=8, ego_survey=True, dual_survey=True, hidden=(64, 64))
+    log = ppo.dagger(survey_pilot, iterations=6, warm=2, steps=20, batch=128, epochs_per_iter=10)
+    assert log[-1]["loss"] < 0.6 * log[0]["loss"], [r["loss"] for r in log]

@@ -114,18 +114,56 @@ def lawnmower(obs, env, state=None, lane=40.0, speed=0.8, reach=6.0, margin=12.0
     return a
 
 
-def scripted_survey_lander(obs, env, hold_agl=27.0, over_pad=3.0):
-    """Reference pilot for SurveyLandTask: lawnmower sweep until the pad is detected (obs["pad_known"]); then it flies to the pad above the
-    canopy and descends inside a steep cone around it (allowed height = 3 m per metre of distance beyond `over_pad`), so it never cuts
-    through crowns on a shallow glide slope and cannot climb back out once it is low.
-    `pad_est` is in the tilted body frame, so at 27 m a 0.5 rad tilt moves the pad ~13 m sideways in it; the pilot levels it with the pitch and
-    roll from `proprio` first (without this the tilt feeds back into the command and the UAV never settles over the pad)."""
+def _lidar3d_steer(obs, des_ang, speed, d_safe=3.0, window_deg=18.0):
+    """VFH-style horizontal steering using the minimum range across elevation rings of `lidar3d` (24 x 3 -> 24 azimuth bins)."""
+    r3 = obs["lidar3d"]
+    n_az = 24
+    if r3.shape[-1] % n_az == 0:
+        r = r3.reshape(*r3.shape[:-1], -1, n_az).min(dim=-2).values
+    else:
+        r = r3
+    n = r.shape[-1]
+    th = torch.arange(n, device=r.device, dtype=r.dtype) * (2 * math.pi / n)
+    half = max(1, round(window_deg / 360 * n))
+    clear = torch.stack([torch.roll(r, s, -1) for s in range(-half, half + 1)]).min(0).values
+    cost = _wrap(th - des_ang[..., None]).abs() + 6.0 * ((d_safe - clear) / d_safe).clamp(min=0)
+    k = cost.argmin(-1, keepdim=True)
+    thk, ck = th[k[..., 0]], clear.gather(-1, k)[..., 0]
+    s = speed * (ck / (1.5 * d_safe)).clamp(0.20, 1.0)
+    return s * thk.cos(), s * thk.sin(), _wrap(thk)
+
+
+def scripted_survey_lander(obs, env, hold_agl=4.5, over_pad=3.0):
+    """Reference pilot for in-canopy SurveyLandTask: sweeps under the canopy (`hold_agl = 4.5 m`, below crown bases and inside the 14 m
+    ceiling) using reactive `lidar3d` steering when available; once the pad is detected (`obs["pad_known"]`), flies toward it under the
+    canopy dodging obstacles and descends smoothly onto the pad."""
     known = obs["pad_known"][..., :1] > 0.5
     pr = env.sensor_cfg.pad_range
     level = rot(torch.zeros_like(obs["proprio"][..., 3]), obs["proprio"][..., 3], obs["proprio"][..., 4])
     obs_l = {**obs, "pad_est": torch.einsum("...ij,...j->...i", level, obs["pad_est"] * pr) / pr}
     land = scripted_lander(obs_l, env)
     dh = (obs_l["pad_est"][..., :2] * pr).norm(dim=-1)
-    tgt = ((dh - over_pad).clamp(min=0) * 3.0 + 0.2).clamp(max=hold_agl)
-    land[..., 3] = (-(obs["proprio"][..., 5] - tgt) * 0.8).clamp(-1.2, 1.2) / env.cfg.climb_max
-    return torch.where(known, land, lawnmower(obs, env))
+    agl = obs["proprio"][..., 5]
+    tgt = ((dh - over_pad).clamp(min=0) * 0.6 + 0.2).clamp(max=hold_agl)
+    land[..., 3] = (-(agl - tgt) * 0.8).clamp(-1.2, 1.2) / env.cfg.climb_max
+    sweep = lawnmower(obs, env, lane=36.0, speed=0.55, margin=12.0, hold_agl=hold_agl)
+    if "lidar3d" in obs:
+        # Reactive obstacle avoidance during both under-canopy sweep and pad transit (dh > 3.5 m)
+        des_s = torch.atan2(sweep[..., 1], sweep[..., 0].clamp(min=1e-4))
+        sp_s = torch.hypot(sweep[..., 0], sweep[..., 1]).clamp(min=0.30)
+        vx_s, vy_s, _ = _lidar3d_steer(obs, des_s, sp_s, d_safe=3.0)
+        sweep = sweep.clone()
+        sweep[..., 0], sweep[..., 1] = vx_s, vy_s
+        des_l = torch.atan2(obs_l["pad_est"][..., 1], obs_l["pad_est"][..., 0])
+        sp_l = (dh * 0.08).clamp(0.15, 0.50)
+        vx_l, vy_l, _ = _lidar3d_steer(obs, des_l, sp_l, d_safe=2.8)
+        far_pad = dh > 3.5
+        land = land.clone()
+        land[..., 0] = torch.where(far_pad, vx_l, land[..., 0])
+        land[..., 1] = torch.where(far_pad, vy_l, land[..., 1])
+    return torch.where(known, land, sweep)
+
+
+def survey_pilot(obs, env):
+    """Reference pilot of SurveyLandTask with obstacle memory and a search map (`uavsim/guidance.py`): the imitation teacher."""
+    return env.task.guide.pilot()

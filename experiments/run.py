@@ -119,6 +119,8 @@ def main():
     ap.add_argument("--horizon", type=int, default=None)
     ap.add_argument("--gamma", type=float, default=None)
     ap.add_argument("--init-land-ckpt", default=None, help="warm-start DualActorCritic landing branch from a trained LandTask checkpoint")
+    ap.add_argument("--resume-ckpt", default=None, help="resume/fine-tune full PPO weights & normalizers from an existing checkpoint")
+    ap.add_argument("--resume-log-std", type=float, default=-1.25, help="initial log_std when resuming from --resume-ckpt")
     ap.add_argument("--bc-rollouts", type=int, default=None, help="override BC warm-start rollout count (0 disables BC)")
     args = ap.parse_args()
     if args.smoke:
@@ -149,9 +151,6 @@ def main():
         hp_over["bc_rollouts"] = 0
         hp_over["critic_warmup"] = 0
     ppo = PPO(env, spec.groups, spec.keys, scale=PROPRIO_SCALE, **hp_over)
-    if args.init_land_ckpt:
-        ppo.init_land_from(args.init_land_ckpt)
-        print(f"[{args.task}] warm-started landing branch from {args.init_land_ckpt}", flush=True)
     cfg = dict(task=args.task, title=spec.title, minutes=args.minutes, iters=args.iters, envs=envs, n_uav=spec.n_uav, seed=args.seed, device=args.device,
                init_land_ckpt=args.init_land_ckpt,
                hp={k: (list(v) if isinstance(v, tuple) else v) for k, v in ppo.hp.items()}, obs_keys=spec.keys, obs_dim=ppo.enc.dim,
@@ -180,6 +179,24 @@ def main():
 
     print(f"[{args.task}] E={envs} agents={spec.n_uav} device={args.device} obs_dim={ppo.enc.dim}", flush=True)
     t0 = time.time()
+    if args.resume_ckpt and not args.smoke:
+        ppo.load(args.resume_ckpt)
+        ppo.iteration, ppo.steps = 0, 0
+        with torch.no_grad():
+            for m in ppo.nets.values():
+                if hasattr(m, "log_std_s"):
+                    m.log_std_s.fill_(float(args.resume_log_std))
+                    m.log_std_l.fill_(float(args.resume_log_std - 0.15))
+                else:
+                    m.log_std.fill_(float(args.resume_log_std))
+        ppo.hp["max_log_std"] = float(args.resume_log_std + 0.25)
+        ppo.hp["progress_start"] = 0.65
+        if hasattr(env.task, "c") and hasattr(env.task.c, "curr_mix"):
+            env.task.c.curr_mix = 0.0
+        print(f"[{args.task}] resumed full policy from {args.resume_ckpt} (log_std={args.resume_log_std}, progress_start=0.65, curr_mix=0.0)", flush=True)
+    elif args.init_land_ckpt and not args.smoke:
+        ppo.init_land_from(args.init_land_ckpt, log_std_l=-1.30)
+        print(f"[{args.task}] warm-started landing branch from {args.init_land_ckpt}", flush=True)
     if int(ppo.hp.get("bc_rollouts", 0)) > 0 and ppo.hp.get("bc_policy"):
         from uavsim import policies as P
         P._LAWN.clear()

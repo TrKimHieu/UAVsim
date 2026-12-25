@@ -45,16 +45,16 @@ def _specs():
         ),
         "survey_land": Spec(
             "survey_land", "Bay xa, khảo sát tìm bãi đáp rồi hạ cánh", 1,
-            ["proprio", "pos", "heading", "visited", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d"],
+            ["proprio", "pos", "heading", "visited", "pad_est", "pad_close", "pad_known", "prev_action", "motion_hist", "lidar3d", "free_dist",
+             "search_goal", "terrain", "plan"],
             {"agent": [0]},
             LAND_ENV,
             SURVEY_PHYSICS,
             lambda: SurveyLandTask(SurveyLandCfg()), SURVEY_EPISODE_S,
-            ppo_hp=dict(ego_survey=True, dual_survey=True, gamma=0.995, horizon=128, minibatches=8, hidden=(256, 256),
-                        bc_policy="scripted_survey_lander", bc_rollouts=16, bc_epochs=8, bc_lr=1e-3, bc_noise=0.12,
-                        bc_log_std_s=-0.95, bc_log_std_l=-1.40, critic_warmup=6,
-                        lr=2.2e-4, lr_final=0.08, clip=0.18, target_kl=0.022, init_log_std=-0.95, max_log_std=-0.75,
-                        end_max_log_std=-2.35, std_anneal_start=0.50, caps_t=0.20, caps_s=0.14, caps_survey_scale=0.35),
+            ppo_hp=dict(ego_survey=True, dual_survey=True, gamma=0.995, horizon=64, minibatches=4, hidden=(256, 256),
+                        lr=1.6e-4, lr_final=0.08, clip=0.15, target_kl=0.018, init_log_std=-0.75, max_log_std=-0.60,
+                        end_max_log_std=-2.45, std_anneal_start=0.35, lidar_prox_scale=3.5,
+                        caps_t=0.22, caps_s=0.15, caps_survey_scale=0.70),
         ),
     }
 
@@ -187,4 +187,5 @@ def _nanmean(x):
 
 
 BASELINES = {"land": {"random": P.random_actions, "scripted_lander (viết tay)": P.scripted_lander},
-             "survey_land": {"random": P.random_actions, "lawnmower + hạ cánh hình nón (viết tay)": P.scripted_survey_lander}}
+             "survey_land": {"random": P.random_actions, "lawnmower + hạ cánh hình nón (viết tay)": P.scripted_survey_lander,
+                             "survey_pilot (viết tay, có bộ nhớ)": P.survey_pilot}}

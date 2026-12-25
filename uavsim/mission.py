@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 
 import torch
 
+from .guidance import Guidance
 from .sensors import SensorCfg, rot
 from .task import Task, _spec
 
@@ -441,7 +442,7 @@ class LandTask(Task):
 
 
 # ------------------------------------------------------------------ survey, then land
-SURVEY_PHYSICS = {**LAND_PHYSICS, "cruise_agl": (25.0, 30.0)}       # starts above the canopy, as far from the pad as the world allows
+SURVEY_PHYSICS = {**LAND_PHYSICS, "cruise_agl": (8.0, 14.0)}        # starts inside/under the canopy (v0.4.2 LandTask altitude band)
 SURVEY_EPISODE_S = 180.0
 
 
@@ -449,22 +450,37 @@ SURVEY_EPISODE_S = 180.0
 class SurveyLandCfg(LandCfg):
     grid: int = 20                        # coverage grid: grid x grid cells over the domain
     min_pad_dist: float = 55.0            # m, the pad is at least this far from the start (when the world has such a spot)
-    cover_gain: float = 0.3               # per newly surveyed cell, only while the pad is still unknown
-    found_bonus: float = 5.0              # once, when the pad is first detected
+    cover_gain: float = 0.55              # per newly surveyed cell, only while the pad is still unknown (keeps in-forest exploration > 0)
+    found_bonus: float = 25.0             # once, when the pad is first detected through the forest
+    max_agl: float = 14.0                 # m, soft altitude ceiling so UAV navigates inside/under the canopy (no over-canopy climb)
+    w_high_agl: float = 0.25              # convex penalty weight above max_agl
+    min_survey_agl: float = 3.0           # m, soft floor during survey so UAV weaves through forest instead of diving into the ground
+    w_low_agl: float = 0.35               # penalty weight below min_survey_agl while pad is unknown
+    w_near_obs_spd: float = 0.15          # gently moderates horizontal speed > 2.5 m/s only when close to a trunk/crown during survey
+    survey_bad_touch_extra: float = 10.0  # extra penalty for off-pad ground crash during survey (prevents early-termination suicide)
+    survey_tree_final_extra: float = 14.0 # Phase-2 extra tree-crash penalty during survey (0 in Phase 1 to avoid hover trap; 12 -> 36 in Phase 2)
+    curr_frac: float = 0.35               # early training fraction (0 < frac < curr_frac) mixing closer unseen pads (18-45 m) to bootstrap detection & cluttered landing
+    curr_mix: float = 0.40                # fraction of envs receiving closer unseen pads during early curriculum (0 at eval/test and frac >= curr_frac)
 
 
 class SurveyLandTask(LandTask):
-    """LandTask with the pad **out of sight**: the UAV starts above the canopy (Cfg.cruise_agl 25-30 m), at least `min_pad_dist` m from a pad
-    whose position it does not know, so it must survey the area (coverage), detect the pad with the forward-down pad sensor, fly to it and land
-    exactly as in LandTask (same success test, same terminal-landing reward). Needs altitude_control (the UAV owns its altitude).
+    """LandTask with the pad **out of sight**: the UAV starts inside/under the canopy (Cfg.cruise_agl 8-14 m, matching LandTask v0.4.2),
+    at least `min_pad_dist` m from a pad whose position it does not know, so it must survey through the forest (dodging trunks and crowns
+    with lidar3d under the `max_agl` ceiling), detect the pad with the forward-down pad sensor, fly to it and land exactly as in LandTask
+    (same success test, same obstacle-avoidance & terminal-landing reward). Needs altitude_control (the UAV owns its altitude).
     A cell counts as surveyed when its centre lies in the pad sensor's cone (`Sensors.pad_footprint`, no occlusion), the same cone the detector uses.
     obs: LandTask's + pos (2) own x, y / half-domain; heading (2) cos/sin yaw; visited (grid^2) the surveyed cells (the UAV's own memory of the map).
-    reward: LandTask's + cover_gain per new cell + found_bonus at the first detection. Until the pad is known the progress-to-pad term is zeroed
-    (it would pay for knowing where an unseen pad is)."""
+    reward: LandTask's + cover_gain per new cell + found_bonus at the first detection - convex penalty above max_agl. Until the pad is known
+    the progress-to-pad term is zeroed (it would pay for knowing where an unseen pad is)."""
     name = "survey_land"
 
     def __init__(self, cfg: SurveyLandCfg | None = None):
         super().__init__(cfg or SurveyLandCfg())
+        self._train_frac = 0.0
+
+    def set_progress(self, frac: float):
+        super().set_progress(frac)
+        self._train_frac = float(max(0.0, min(1.0, frac)))
 
     def bind(self, env):
         super().bind(env)
@@ -477,13 +493,24 @@ class SurveyLandTask(LandTask):
         self._was_known = torch.zeros(E, D, dtype=torch.bool, device=dev)
         self._found = torch.zeros(E, D, dtype=torch.bool, device=dev)
         self.found_step = torch.full((E, D), -1, device=dev, dtype=torch.long)
+        self.guide = Guidance(env, self.cells)
 
     def obs_spec(self):
-        return {**super().obs_spec(), "pos": _spec((2,), -1.0, 1.0), "heading": _spec((2,), -1.0, 1.0), "visited": _spec((self.c.grid ** 2,), 0.0, 1.0)}
+        return {**super().obs_spec(), "pos": _spec((2,), -1.0, 1.0), "heading": _spec((2,), -1.0, 1.0), "visited": _spec((self.c.grid ** 2,), 0.0, 1.0),
+                "free_dist": _spec((self.guide.n_az * len(self.guide.widths),), 0.0, 1.0), "search_goal": _spec((3,), -1.0, 1.0),
+                "terrain": _spec((3,), -1.0, 1.0), "plan": _spec((4,), -1.0, 1.0)}
 
     def _spawn(self, m):
         sim = self.env.sim                                                    # sim.reset already placed the UAV (random spot, cruise altitude)
         pad = pick_spot(self.env, self.pool, avoid=sim.pos[:, 0, :2], avoid_dist=self.c.min_pad_dist)
+        if 0.0 < self._train_frac < self.c.curr_frac and self.c.curr_mix > 0.0:
+            # Early training only: mix a fraction of closer (18-45 m) unseen pads so in-forest detection and cluttered transit bootstrap quickly
+            d = (self.pool[..., :2] - sim.pos[:, 0:1, :2]).norm(dim=-1)       # (E, n)
+            in_band = (d >= 18.0) & (d <= 45.0)
+            score = torch.where(in_band, sim._rand(*d.shape) + 10.0, -((d - 30.0).abs()))
+            pad_near = self.pool[torch.arange(d.shape[0], device=d.device), score.argmax(1)]
+            use_near = (sim._rand(d.shape[0]) < self.c.curr_mix) & m
+            pad = torch.where(use_near[:, None], pad_near, pad)
         return pad, sim.pos.clone(), sim.yaw.clone()
 
     def _footprint(self):
@@ -499,6 +526,7 @@ class SurveyLandTask(LandTask):
         self._was_known, self._found = self._was_known & ~mm, self._found & ~mm
         self.found_step = torch.where(mm, torch.full_like(self.found_step, -1), self.found_step)
         self.visited = self.visited | (self._footprint() & mask[:, None, None, None]).any(1)      # the start pose already surveys what is under the UAV
+        self.guide.reset(mask, self.agl[:, 0])
 
     def observe(self):
         env = self.env
@@ -506,6 +534,7 @@ class SurveyLandTask(LandTask):
         o["pos"] = (env.sim.pos[..., :2] / (env.cfg.size / 2)).clamp(-1, 1)
         o["heading"] = torch.stack([torch.cos(env.sim.yaw), torch.sin(env.sim.yaw)], -1)
         o["visited"] = self.visited.float().flatten(1)[:, None, :].expand(-1, env.cfg.n_uav, -1)
+        o.update(self.guide.observe())
         return o
 
     def update(self, collided, live):
@@ -514,10 +543,32 @@ class SurveyLandTask(LandTask):
         self.new_cells = (fp & ~self.visited[:, None]).flatten(2).sum(-1).float()
         self.visited = self.visited | fp.any(1)
         super().update(collided, live)
+        self.guide.update(self.agl[:, 0])
         self._found = self.tracker.known & ~self._was_known
         self.found_step = torch.where(self._found & (self.found_step < 0), self.env.steps[:, None].expand_as(self.found_step), self.found_step)
 
     def reward(self):
         c, unknown = self.c, ~self._was_known
         self.prev3 = torch.where(unknown, self.dist3, self.prev3)             # progress to an unseen pad is not rewarded
-        return super().reward() + c.cover_gain * self.new_cells * unknown + c.found_bonus * self._found
+        over = (self.agl - c.max_agl).clamp(min=0.0, max=15.0)
+        high_pen = c.w_high_agl * (over + 0.5 * over.pow(2))
+        under = (c.min_survey_agl - self.agl).clamp(min=0.0, max=3.0) * unknown.float()
+        low_pen = c.w_low_agl * (under + under.pow(2))
+        bad_s = (self._crash & ~self._collided & ~self._landed & unknown).float()
+        tree_s = (self._collided & ~self._landed & unknown).float()
+        obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
+        near_spd = (self._vh - 2.5).clamp(min=0.0, max=5.0) * obs_near * unknown.float()
+        # Turning is how the UAV closes the 15 deg beam gaps and sweeps the pad cone, so LandTask's yaw-rate penalty is refunded while searching
+        yaw_w = c.w_yaw_rate + self._smooth_s * (c.w_yaw_rate_final - c.w_yaw_rate)
+        yaw_back = yaw_w * (1.0 - 0.85 * obs_near) * self.env.sim.rates[..., 2].pow(2).clamp(max=4.0) * unknown.float()
+        return (
+            super().reward()
+            + yaw_back
+            + c.cover_gain * self.new_cells * unknown
+            + c.found_bonus * self._found
+            - high_pen
+            - low_pen
+            - c.w_near_obs_spd * near_spd
+            - c.survey_bad_touch_extra * bad_s
+            - (self._smooth_s * c.survey_tree_final_extra) * tree_s
+        )
