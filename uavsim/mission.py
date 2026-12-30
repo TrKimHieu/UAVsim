@@ -457,6 +457,9 @@ class SurveyLandCfg(LandCfg):
     min_survey_agl: float = 3.0           # m, soft floor during survey so UAV weaves through forest instead of diving into the ground
     w_low_agl: float = 0.35               # penalty weight below min_survey_agl while pad is unknown
     w_near_obs_spd: float = 0.15          # gently moderates horizontal speed > 2.5 m/s only when close to a trunk/crown during survey
+    w_nose: float = 0.10                  # nose-forward flight: weight on 1 - cos(nose, velocity) beyond nose_free, faded in above nose_min_speed
+    nose_free: float = 0.13               # no penalty within 30 deg of the nose (dodging a trunk)
+    nose_min_speed: float = 1.5           # m/s, below this the UAV may move in any direction (final alignment over the pad)
     survey_bad_touch_extra: float = 10.0  # extra penalty for off-pad ground crash during survey (prevents early-termination suicide)
     survey_tree_final_extra: float = 14.0 # Phase-2 extra tree-crash penalty during survey (0 in Phase 1 to avoid hover trap; 12 -> 36 in Phase 2)
     curr_frac: float = 0.35               # early training fraction (0 < frac < curr_frac) mixing closer unseen pads (18-45 m) to bootstrap detection & cluttered landing
@@ -470,8 +473,9 @@ class SurveyLandTask(LandTask):
     (same success test, same obstacle-avoidance & terminal-landing reward). Needs altitude_control (the UAV owns its altitude).
     A cell counts as surveyed when its centre lies in the pad sensor's cone (`Sensors.pad_footprint`, no occlusion), the same cone the detector uses.
     obs: LandTask's + pos (2) own x, y / half-domain; heading (2) cos/sin yaw; visited (grid^2) the surveyed cells (the UAV's own memory of the map).
-    reward: LandTask's + cover_gain per new cell + found_bonus at the first detection - convex penalty above max_agl. Until the pad is known
-    the progress-to-pad term is zeroed (it would pay for knowing where an unseen pad is)."""
+    reward: LandTask's (its yaw-rate penalty included: no spinning to search) + cover_gain per new cell + found_bonus at the first detection
+    - convex penalty above max_agl - w_nose for cruising off the nose. Until the pad is known the progress-to-pad term is zeroed (it would
+    pay for knowing where an unseen pad is)."""
     name = "survey_land"
 
     def __init__(self, cfg: SurveyLandCfg | None = None):
@@ -558,17 +562,18 @@ class SurveyLandTask(LandTask):
         tree_s = (self._collided & ~self._landed & unknown).float()
         obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
         near_spd = (self._vh - 2.5).clamp(min=0.0, max=5.0) * obs_near * unknown.float()
-        # Turning is how the UAV closes the 15 deg beam gaps and sweeps the pad cone, so LandTask's yaw-rate penalty is refunded while searching
-        yaw_w = c.w_yaw_rate + self._smooth_s * (c.w_yaw_rate_final - c.w_yaw_rate)
-        yaw_back = yaw_w * (1.0 - 0.85 * obs_near) * self.env.sim.rates[..., 2].pow(2).clamp(max=4.0) * unknown.float()
+        # Fly nose first, as a real multirotor with a forward camera does: sliding sideways or backwards at cruise speed is penalised
+        vb = self.env.body_xy(self.env.sim.vel[..., :2])
+        off_nose = (1.0 - vb[..., 0] / self._vh.clamp(min=0.1) - c.nose_free).clamp(min=0.0)          # 1 - cos(angle between nose and velocity)
+        nose_pen = off_nose * ((self._vh - c.nose_min_speed) / 1.0).clamp(0.0, 1.0)
         return (
             super().reward()
-            + yaw_back
             + c.cover_gain * self.new_cells * unknown
             + c.found_bonus * self._found
             - high_pen
             - low_pen
             - c.w_near_obs_spd * near_spd
+            - c.w_nose * nose_pen
             - c.survey_bad_touch_extra * bad_s
             - (self._smooth_s * c.survey_tree_final_extra) * tree_s
         )

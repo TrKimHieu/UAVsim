@@ -171,7 +171,8 @@ def test_evaluate_reports_failure_breakdown_and_terminal_metrics():
     a0 = res["agent0"]
     for k in ("success", "collision", "timeout", "hit_trunk", "hit_crown", "bad_touchdown",
               "mean_touch_dist_m", "mean_touch_vh_m_s", "mean_touch_vz_m_s",
-              "term_action_rate", "term_att_rate_deg_s", "term_yaw_rate_deg_s"):
+              "term_action_rate", "term_att_rate_deg_s", "term_yaw_rate_deg_s",
+              "forward_flight_frac", "backward_flight_frac", "mean_agl_m", "frac_above_14m", "mean_speed_m_s"):
         assert k in a0, k
     assert a0["success"] > 0.5 and a0["mean_touch_vz_m_s"] is not None and a0["term_att_rate_deg_s"] is not None
 
@@ -207,7 +208,7 @@ def test_survey_coverage_only_grows_and_pays_only_before_detection():
         cur = t.visited.float().flatten(1).sum(1)
         assert (cur >= prev).all(); prev = cur
     assert (prev > 0.04 * 400).all()
-    t._was_known[:] = True; t.new_cells[:] = 5.0; t._found[:] = False             # pad already known: surveying earns nothing
+    t._was_known[:] = True; t.new_cells[:] = 5.0; t._found[:] = False; t.c.w_nose = 0.0     # pad already known: surveying earns nothing
     assert (t.reward() - SurveyLandTask.__mro__[1].reward(t)).abs().max() == 0
 
 
@@ -285,16 +286,42 @@ def test_guidance_remembers_a_trunk_and_reports_the_free_distance():
     assert o[0, 0] == pytest.approx(g.reach) and o[1, 0] == pytest.approx(5.0 - g.widths[0], abs=1e-3)
 
 
-def test_survey_pilot_flies_a_forest_without_hitting_it():
+def test_survey_pilot_flies_a_forest_nose_first_without_spinning_or_hitting_it():
     import os, sys
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments"))
     from missions import build
     from uavsim.policies import survey_pilot
     env, _ = build("survey_land", "cpu", 8, 3, auto_reset=False)
     obs, _ = env.reset(seed=0)
+    yaw_rate, turned, nose = [], torch.zeros(8), []
     for _ in range(400):
         obs, *_ = env.step(survey_pilot(obs, env))
+        live, r, v = env.active[:, 0], env.sim.rates[:, 0, 2], env.sim.vel[:, :, :2]
+        yaw_rate.append(r[live].abs()); turned += env.last_action[:, 0, 2] * env.cfg.yaw_rate_max * env.dt * live
+        vh = v.norm(dim=-1)[:, 0]
+        nose.append((env.body_xy(v)[:, 0, 0] / vh.clamp(min=0.1))[live & (vh > 1.5)])
     assert int(env._coll.sum()) == 0 and not bool(env.task._bad_touch.any())       # 40 s under the canopy, real tree density
+    assert math.degrees(float(torch.cat(yaw_rate).mean())) < 16.0                  # v0.5.2 span at 39 deg/s
+    assert float(turned.abs().max()) < 4 * math.pi                                 # under 2 net turns in 40 s of patrol (spinning at 0.75 rad/s gives 4.8)
+    assert float((torch.cat(nose) > 0.7).float().mean()) > 0.95                    # the nose points where the UAV is going
+
+
+def test_survey_reward_charges_for_turning_and_for_flying_off_the_nose():
+    env = survey_env(); env.reset(seed=0); t, sim = env.task, env.sim
+
+    def r(vel_body, yaw_rate=0.0):
+        c, s = sim.yaw.cos(), sim.yaw.sin()
+        sim.vel[..., 0], sim.vel[..., 1] = c * vel_body[0] - s * vel_body[1], s * vel_body[0] + c * vel_body[1]
+        sim.rates.zero_(); sim.rates[..., 2] = yaw_rate
+        t._vh = sim.vel[..., :2].norm(dim=-1); t.agl.fill_(5.0); t._trunk_c.fill_(9.0); t._crown_c.fill_(9.0); t.new_cells.zero_()
+        return t.reward()
+
+    t.set_progress(1.0); assert not t.tracker.known.any()
+    ahead = r((4.0, 0.0))
+    assert torch.allclose(ahead - r((4.0, 0.0), 0.75), torch.full((8, 1), t.c.w_yaw_rate_final * 0.75 ** 2), atol=1e-5)     # full price while searching: no refund
+    assert torch.allclose(r((3.9, 0.9)), ahead, atol=1e-5)                          # 13 deg off the nose: a normal dodge is free
+    assert (r((0.0, 4.0)) < ahead - 0.05).all() and (r((-4.0, 0.0)) < r((0.0, 4.0)) - 0.05).all()      # sideways costs, backwards costs more
+    assert torch.allclose(r((-1.0, 0.0)), r((1.0, 0.0)), atol=1e-5)                 # slow alignment over the pad may go any way
 
 
 def test_dagger_reduces_the_imitation_loss():

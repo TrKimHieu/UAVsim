@@ -78,7 +78,7 @@ def evaluate(env, policy, batches=2, max_steps=None):
     rec = dict(success=[], collided=[], hit_trunk=[], hit_crown=[], bad_touch=[], t_end=[], t_found=[], t_reach=[], covered=[],
                truncated=[], overlap=[], links=[], touch_dist=[], touch_vh=[], touch_vz=[],
                act_rate=[], att_rate=[], yaw_rate=[], tilt=[],
-               term_act_rate=[], term_att_rate=[], term_yaw_rate=[])
+               term_act_rate=[], term_att_rate=[], term_yaw_rate=[], agl=[], high=[], speed=[], cruise=[], fwd=[], back=[])
     rad2deg = 180.0 / np.pi
     for _ in range(batches):
         obs, _ = env.reset()
@@ -93,6 +93,7 @@ def evaluate(env, policy, batches=2, max_steps=None):
         tyaw_sum = torch.zeros(E, D, device=env.cfg.device)
         n_term = torch.zeros(E, D, device=env.cfg.device)
         n_term_da = torch.zeros(E, D, device=env.cfg.device)
+        audit = {q: torch.zeros(E, D, device=env.cfg.device) for q in ("agl", "high", "speed", "cruise", "fwd", "back")}
         for k in range(max_steps or int(env.episode_s / dt) + 2):
             was = env.active.clone()
             obs, r, term, trunc, info = env.step(policy(obs, env))
@@ -106,6 +107,11 @@ def evaluate(env, policy, batches=2, max_steps=None):
             yaw_sum = yaw_sum + yaw_d * wf
             tilt_sum = tilt_sum + torch.hypot(env.sim.pitch, env.sim.roll) * rad2deg * wf
             n_live = n_live + wf
+            v, vh = env.sim.vel[..., :2], env.sim.vel[..., :2].norm(dim=-1)                  # forward-flight audit: is the nose where the UAV is going?
+            cos_nose = env.body_xy(v)[..., 0] / vh.clamp(min=0.1)
+            cruise = wf * (vh > 1.5)
+            for q, x in (("speed", vh * wf), ("cruise", cruise), ("fwd", cruise * (cos_nose > 0.7)), ("back", cruise * (cos_nose < 0.0))):
+                audit[q] = audit[q] + x
             agl_now = getattr(env.task, "agl", None)
             if agl_now is not None:
                 tz = (was & (agl_now < 3.5)).float()
@@ -115,6 +121,7 @@ def evaluate(env, policy, batches=2, max_steps=None):
                 tatt_sum = tatt_sum + att_d * tz
                 tyaw_sum = tyaw_sum + yaw_d * tz
                 n_term = n_term + tz
+                audit["agl"], audit["high"] = audit["agl"] + agl_now * wf, audit["high"] + (agl_now > 14.0) * wf
             t_end = torch.where(was & ~env.active & torch.isnan(t_end), torch.full_like(t_end, (k + 1) * dt), t_end)
             if bool(info["env_done"].all()):
                 break
@@ -136,6 +143,10 @@ def evaluate(env, policy, batches=2, max_steps=None):
         rec["att_rate"].append((att_sum / denom).cpu())
         rec["yaw_rate"].append((yaw_sum / denom).cpu())
         rec["tilt"].append((tilt_sum / denom).cpu())
+        for q in ("agl", "high", "speed"):
+            rec[q].append((audit[q] / denom).cpu())
+        for q in ("cruise", "fwd", "back"):
+            rec[q].append(audit[q].cpu())
         nan_ed = torch.full((E, D), float("nan"), device=env.cfg.device)
         rec["term_act_rate"].append(torch.where(n_term_da > 0, tar_sum / n_term_da.clamp(min=1.0), nan_ed).cpu())
         rec["term_att_rate"].append(torch.where(n_term > 0, tatt_sum / n_term.clamp(min=1.0), nan_ed).cpu())
@@ -168,7 +179,11 @@ def evaluate(env, policy, batches=2, max_steps=None):
                                 mean_tilt_deg=_nanmean(cat["tilt"][:, d]),
                                 term_action_rate=_nanmean(cat["term_act_rate"][:, d]),
                                 term_att_rate_deg_s=_nanmean(cat["term_att_rate"][:, d]),
-                                term_yaw_rate_deg_s=_nanmean(cat["term_yaw_rate"][:, d]))
+                                term_yaw_rate_deg_s=_nanmean(cat["term_yaw_rate"][:, d]),
+                                forward_flight_frac=float(cat["fwd"][:, d].sum() / cat["cruise"][:, d].sum().clamp(min=1.0)),
+                                backward_flight_frac=float(cat["back"][:, d].sum() / cat["cruise"][:, d].sum().clamp(min=1.0)),
+                                mean_agl_m=_nanmean(cat["agl"][:, d]), frac_above_14m=_nanmean(cat["high"][:, d]),
+                                mean_speed_m_s=_nanmean(cat["speed"][:, d]))
     out["team_success_any"] = float(cat["success"].any(-1).float().mean())
     out["team_success_all"] = float(cat["success"].all(-1).float().mean())
     tf = torch.where(torch.isnan(cat["t_found"]), torch.full_like(cat["t_found"], float("inf")), cat["t_found"]).min(-1).values    # first finder per episode

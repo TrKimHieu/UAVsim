@@ -1,9 +1,10 @@
 """Overnight training of `survey_land`: imitation (DAgger, teacher = policies.survey_pilot) -> PPO fine-tuning -> choose -> final evaluation.
 
-    python experiments/train_survey.py --out outputs/exp/survey_mem_s0 --dagger-minutes 60 --ppo-minutes 240
+    python experiments/train_survey.py --out outputs/survey_nospyaw/run --dagger-minutes 60 --ppo-minutes 240
 
-Checkpoints are compared on validation worlds (seed 888); EVAL_WORLD_SEED is used once, for the chosen one. A finished stage is skipped on
-restart, so running the same command again continues. Nothing in models/ or reports/ is touched.
+Checkpoints are compared on validation worlds (seed 888); EVAL_WORLD_SEED is used once, for the chosen one. A checkpoint that turns faster
+than `--max-yaw` deg/s on average is only chosen if all of them do: a spinning UAV would not fly on real hardware or in Isaac Sim. A finished
+stage is skipped on restart, so running the same command again continues. Nothing in models/ or reports/ is touched.
 """
 import argparse
 import csv
@@ -30,7 +31,10 @@ def main():
     ap.add_argument("--ppo-minutes", type=float, default=240)
     ap.add_argument("--envs", type=int, default=256)
     ap.add_argument("--eval-envs", type=int, default=64)
+    ap.add_argument("--val-batches", type=int, default=1)
     ap.add_argument("--final-batches", type=int, default=4)
+    ap.add_argument("--max-yaw", type=float, default=15.0, help="deg/s, mean yaw rate allowed for the chosen checkpoint")
+    ap.add_argument("--max-eval-steps", type=int, default=None, help="cut evaluation episodes short (smoke tests only)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
@@ -60,16 +64,18 @@ def main():
     say("env ready, obs_dim", ppo.enc.dim)
     json.dump(dict(vars(a), gpu=gpu, obs_keys=spec.keys, obs_dim=ppo.enc.dim, hp={k: str(v) for k, v in ppo.hp.items()}),
               open(os.path.join(a.out, "config.json"), "w"), indent=1)
+    if not os.path.exists(path("stage_000")):
+        ppo.save(path("stage_000"))                                # the untrained network: the 0% stage of the report
     val = [None]
 
-    def score(name, batches=1):
+    def score(name, batches=a.val_batches):
         f = os.path.join(a.out, f"val_{name}.json")
         if os.path.exists(f):
             return json.load(open(f))
         if val[0] is None:
             val[0], _ = build("survey_land", a.device, a.eval_envs, VAL_WORLD_SEED, auto_reset=False)
         ppo.load(path(name))
-        r = evaluate(val[0], ppo.policy(deterministic=True), batches=batches)
+        r = evaluate(val[0], ppo.policy(deterministic=True), batches=batches, max_steps=a.max_eval_steps)
         json.dump(r, open(f, "w"), indent=1)
         say("VAL", name, {k: round(v, 3) for k, v in r["agent0"].items() if v is not None})
         return r
@@ -119,14 +125,14 @@ def main():
     # ---- 3. choose on the validation worlds, then report once on the fixed evaluation worlds
     names = [n for n in ("dagger", "ppo_025", "ppo_050", "ppo_075", "ppo_100") if os.path.exists(path(n))]
     res = {n: score(n)["agent0"] for n in names}
-    best = max(names, key=lambda n: res[n]["success"] - res[n]["collision"])
+    best = max(names, key=lambda n: (res[n]["mean_yaw_rate_deg_s"] <= a.max_yaw, res[n]["success"] - res[n]["collision"]))
     say("chosen", best)
     ppo.load(path(best)); ppo.save(path("best"))
     val[0] = None
     ev, _ = build("survey_land", a.device, a.eval_envs, EVAL_WORLD_SEED, auto_reset=False)
     out = dict(chosen=best)
     for label, pol in (("trained", ppo.policy(deterministic=True)), ("survey_pilot", P.survey_pilot)):
-        out[label] = evaluate(ev, pol, batches=a.final_batches)
+        out[label] = evaluate(ev, pol, batches=a.final_batches, max_steps=a.max_eval_steps)
         json.dump(out, open(os.path.join(a.out, "eval_final.json"), "w"), indent=1)
         say("FINAL", label, out[label]["episodes"], "episodes", {k: round(v, 3) for k, v in out[label]["agent0"].items() if v is not None})
     say("ALL DONE")
