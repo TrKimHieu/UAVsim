@@ -136,13 +136,13 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 
 ## Mức 3: đội UAV cùng tìm bãi đáp rồi cùng hạ cánh (`TeamSurveyLandTask`)
 
-3 UAV xuất phát ở 3 chỗ ngẫu nhiên trên tán rừng, cùng tìm **một** bãi đáp chưa biết vị trí (cách mọi UAV ≥ 55 m khi thế giới có chỗ như vậy), chỉ liên lạc được trong tầm giới hạn, và **cả 3 phải hạ cánh mềm** trên bãi đó mà không va nhau. Model kèm theo repo ([`models/team_survey_land.pt`](models/team_survey_land.pt)) đưa **cả 3 UAV hạ cánh trong 92,6%** số episode, va chạm 1,4% mỗi UAV.
+3 UAV xuất phát ở 3 chỗ ngẫu nhiên trên tán rừng, cùng tìm **một** bãi đáp chưa biết vị trí (cách mọi UAV ≥ 55 m khi thế giới có chỗ như vậy), chỉ liên lạc được trong tầm giới hạn, và **cả 3 phải hạ cánh mềm** trên bãi đó mà không va nhau. Model kèm theo repo ([`models/team_survey_land.pt`](models/team_survey_land.pt)) đưa **cả 3 UAV hạ cánh trong 96,5%** số episode, va chạm 0,4% mỗi UAV, và từ `0.7.1` **bay thuận mũi, không còn xoay vòng vòng**.
 
 | Cả đội tìm bãi rồi cùng hạ cánh (model, tua nhanh khoảng 7×) |
 |---|
 | ![](docs/media/team_survey_land.gif) |
 
-*Bản đồ nhìn từ trên (tán cây mờ, thân cây chấm nâu), quỹ đạo từng UAV, vòng tròn = bãi đáp, chấm trắng = lidar, khung góc phải = camera tổng hợp trên UAV đầu tiên. Một episode thành công được chọn (seed 2010, dài 76,4 s, tua nhanh ~7×), không đại diện cho tỉ lệ thành công.*
+*Bản đồ nhìn từ trên (tán cây mờ, thân cây chấm nâu), quỹ đạo từng UAV, vòng tròn = bãi đáp, chấm trắng = lidar, khung góc phải = camera tổng hợp trên UAV đầu tiên. Một episode thành công được chọn (seed 2004, dài 62 s, tua nhanh ~7×), không đại diện cho tỉ lệ thành công.*
 
 ### Kết quả mức 3
 
@@ -150,17 +150,22 @@ Cùng nhiệm vụ hạ cánh, nhưng UAV **không biết bãi đáp ở đâu**
 
 | | **Model** ([`models/team_survey_land.pt`](models/team_survey_land.pt)) | Model, tắt liên lạc | Script viết tay (`team_pilot`) |
 |---|---|---|---|
-| **Cả đội hạ cánh** (`team_success_all`) | **92,6%** | 80,9% | 94,1% |
-| Từng UAV hạ cánh | 96,7% | 92,3% | 98,0% |
-| Va chạm (mỗi UAV) | 1,4% | 2,1% | 1,0% |
-| – tán cây / đồng đội / thân cây | 1,4% / 0% / 0% | 1,3% / 0,8% / 0% | 1,0% / 0% / 0% |
+| **Cả đội hạ cánh** (`team_success_all`) | **96,5%** | 90,6% | 94,9% |
+| Từng UAV hạ cánh | 98,6% | 96,4% | 97,8% |
+| Va chạm (mỗi UAV) | 0,4% | 0,4% | 0,4% |
+| – tán cây / đồng đội / thân cây | 0,4% / 0% / 0% | 0,4% / 0% / 0% | 0,4% / 0% / 0% |
 | Chạm đất lỗi | 0% | 0% | 0% |
-| Hết giờ | 1,8% | 5,6% | 0,9% |
-| Vùng quét trùng (`overlap`) | 35,5% | 47,4% | 35,3% |
-| Thời gian hạ cánh | 64,6 s | 82,4 s | 65,6 s |
-| Vận tốc chạm đất, trung bình / lớn nhất | 0,10 / 0,26 m/s | 0,10 / 0,26 m/s | 0,10 / 0,10 m/s |
+| Hết giờ | 1,0% | 3,3% | 1,8% |
+| Vùng quét trùng (`overlap`) | 38,4% | 47,5% | 37,2% |
+| Thời gian hạ cánh | 73,3 s | 88,4 s | 77,1 s |
+| Vận tốc chạm đất, trung bình / lớn nhất | 0,11 / 0,33 m/s | 0,10 / 0,29 m/s | 0,10 / 0,10 m/s |
+| **Yaw rate trung bình** / pha cuối | **9,3** / 0,1 °/s | 9,6 / 0,1 °/s | 9,6 / 0,0 °/s |
+| **Bay mũi đi trước** / bay lùi | **99,9%** / 0,0% | 99,9% / 0,0% | 99,8% / 0,0% |
+| Góc nghiêng / tốc độ trung bình | 9,0° / 3,8 m/s | 9,3° / 4,1 m/s | 8,1° / 3,3 m/s |
 
-Sai số chuẩn của tỉ lệ cả đội khoảng ±1,7 điểm. Huấn luyện: DAgger 45 phút rồi PPO 90 phút trên Colab Tesla T4, chọn mốc `ppo_050` trên thế giới kiểm định riêng (`888`). Báo cáo đầy đủ và GIF từng mốc: [`reports/team_survey_land/report.md`](reports/team_survey_land/report.md).
+"Bay mũi đi trước" là tỉ lệ bước hành trình (`vh > 1,5 m/s`) có `cos(mũi, vận tốc) > 0,7`. Bản `0.7.0` xoay trung bình 29 °/s tính cả chuyến (gần như hết tốc độ yaw trong lúc tìm bãi), đạt 92,6% cả đội trên cùng `EVAL_WORLD_SEED`.
+
+Sai số chuẩn của tỉ lệ cả đội khoảng ±1,2–1,9 điểm. Huấn luyện: DAgger 45 phút rồi PPO 90 phút trên Colab Tesla T4, chọn mốc `ppo_025` trên thế giới kiểm định riêng (`888`) trong các mốc có `mean_yaw_rate ≤ 15 °/s`. Báo cáo đầy đủ và GIF từng mốc: [`reports/team_survey_land/report.md`](reports/team_survey_land/report.md).
 
 **Đọc trước khi trích số liệu:**
 
@@ -168,7 +173,8 @@ Sai số chuẩn của tỉ lệ cả đội khoảng ±1,7 điểm. Huấn luy�
 2. Mới huấn luyện **một hạt giống** (seed 0).
 3. Nhánh hạ cánh được **giữ nguyên** (`freeze_landing`) trong lúc PPO tinh chỉnh, để giữ chạm đất êm.
 4. Lúc tìm bãi, UAV bay **trên tán cây** (khoảng 25–30 m), nên không so trực tiếp được với bản mức 2 bay dưới tán (8–14 m, nhánh `survey_land`).
-5. **Liên lạc có ích rõ rệt:** tắt liên lạc thì tỉ lệ cả đội giảm 11,7 điểm (92,6% xuống 80,9%), vùng quét trùng tăng từ 35,5% lên 47,4%. Nhưng **PPO chưa vượt qua script viết tay** (92,6% so với 94,1%, nằm trong sai số).
+5. **Liên lạc có ích rõ rệt:** tắt liên lạc thì tỉ lệ cả đội giảm 5,9 điểm (96,5% xuống 90,6%), vùng quét trùng tăng từ 38,4% lên 47,5%. PPO nhỉnh hơn script viết tay 1,6 điểm (96,5% so với 94,9%), **vẫn nằm trong sai số** nên chưa thể khẳng định là hơn.
+6. Kiểu bay đã hợp với UAV thật hơn, nhưng `uavsim` không mô phỏng mô-men rotor 6-DoF và chính sách **chưa được chạy thử trong Isaac Sim**.
 
 | | |
 |---|---|
@@ -197,7 +203,8 @@ Mỗi UAV nhận thưởng hạ cánh của `LandTask`, và:
 | Đội thấy bãi lần đầu (chiếc thấy được nhận) | `+5` |
 | Cả đội đã hạ cánh (chỉ trả được cho chiếc còn đang bay ở bước đó, vì tác tử đã xong không nhận thưởng nữa) | `+20` |
 | Cách đồng đội dưới `near_dist = 1,5 m` | `-0,3 × (1,5 − d)` |
-| Hoàn lại phạt tốc độ xoay của `LandTask` khi chưa biết bãi (xoay để quét kín khe giữa các tia lidar) | `+` đúng phần đã phạt |
+| Bay hành trình (từ `1,5 m/s`) lệch mũi quá 30° hoặc bay lùi | `-0,10 × (1 − cos(mũi, vận tốc) − 0,13)` |
+| Phạt tốc độ xoay của `LandTask` | áp dụng đầy đủ, kể cả khi chưa biết bãi |
 
 Mỗi UAV kết thúc riêng (hạ cánh hoặc va chạm); episode kết thúc khi cả đội xong, hoặc sau 180 s. Thành công đánh giá theo từng UAV (`success`) và cả đội (`team_success_all`).
 
@@ -239,12 +246,13 @@ Bộ nhớ và script viết tay (`policies.team_pilot`), mỗi UAV chỉ dùng 
 
 - **Né cây:** nhớ 100 khung `lidar3d`, chiếu lên ô 0,25 m, giữ 160 điểm gần nhất, tính khoảng trống theo 48 hướng (`free_dist`).
 - **Quét:** bản đồ xác suất đã nhìn thấy, gộp ô đồng đội báo về (`belief`), nhường vùng gần đồng đội hơn (`search_goal`).
-- **Hoạch định:** thử 98 vận tốc, mô phỏng độ trễ lệnh thật, chấm độ thoáng, tiến độ và khoảng cách tới đồng đội nghe được.
+- **Hoạch định:** thử 86 vận tốc quanh hướng bay hiện tại (mịn 4° ở phía trước), mô phỏng độ trễ lệnh thật, chấm độ thoáng, tiến độ và khoảng cách tới đồng đội nghe được.
+- **Bay thuận mũi, không xoay:** mũi bám hướng bay (`k_yaw = 1,0 1/s`, lệnh yaw tối đa `0,6`), hết tốc độ `4,5 m/s` chỉ về phía mũi, cua gắt còn `1,2 m/s`, đứng yaw khi cách điểm đáp dưới 4 m. Đường bay lượn chữ S nông (`±10°`, chu kỳ 4 s, ba UAV lệch pha) để quét kín khe `15°` giữa các tia lidar.
 - **Bay và đáp:** UAV `i` giữ độ cao `25,5 + 2,2 i` m trên tán, đáp vào điểm riêng cách tâm bãi 1,1 m, hãm dần tới khoảng 0,1 m/s.
 
 ### Cách so sánh
 
-Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED`), báo cáo: tỉ lệ cả đội và từng UAV hạ cánh, va chạm, thời gian, độ phủ, **vùng quét trùng** (`overlap`). Muốn chứng minh chính sách biết dùng thông tin chia sẻ, chạy lại cùng model với `comm_range = 0`: nếu kết quả không kém đi thì chưa dùng được. Với model kèm theo, kết quả kém đi 11,7 điểm (bảng ở trên).
+Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED`), báo cáo: tỉ lệ cả đội và từng UAV hạ cánh, va chạm, thời gian, độ phủ, **vùng quét trùng** (`overlap`). Muốn chứng minh chính sách biết dùng thông tin chia sẻ, chạy lại cùng model với `comm_range = 0`: nếu kết quả không kém đi thì chưa dùng được. Với model kèm theo, kết quả kém đi 5,9 điểm (bảng ở trên).
 
 ### Mốc yếu ban đầu (0.6.0)
 
@@ -265,6 +273,7 @@ Liên lạc là lý tưởng trong tầm (không mất gói, không trễ, cây 
 
 ## Version History
 
+- **0.7.1**: mức 3 **bay thuận mũi, bỏ hẳn kiểu xoay vòng vòng** để khớp vật lý UAV thật (như `0.5.3` ở nhánh `survey_land`): xoá `spin` trong `uavsim/guidance.py` và khoản hoàn phạt xoay trong `TeamSurveyLandTask`, thêm phạt nhẹ khi bay lệch mũi; huấn luyện lại model. 256 đội trên `EVAL_WORLD_SEED`: cả đội **96,5%**, va chạm 0,4%, `mean_yaw_rate` **29 → 9,3 °/s**, bay mũi đi trước **99,9%**. Quan sát, vật lý, cảm biến, `UAVLand-v0` và `UAVSurveyLand-v0` không đổi. Chưa chạy thử trong Isaac Sim.
 - **0.7.0**: huấn luyện mức 3: `uavsim/guidance.py` (bộ nhớ, tìm kiếm, né đồng đội), `DualActorCritic` + `PPO.dagger`, `train_team_survey.py`, notebook Colab, model `models/team_survey_land.pt` (cả đội 92,6%, 256 episode). Quan sát của `TeamSurveyLandTask` thêm 4 khóa, thưởng hoàn phạt xoay; `UAVLand-v0` và `UAVSurveyLand-v0` không đổi.
 - **0.6.0**: thêm mức 3 `TeamSurveyLandTask` (3 UAV, liên lạc trong 60 m, gộp bản đồ, cùng hạ cánh), `make_team_survey_land`, `make_team_survey_land_batched`, spec `team_survey_land`. `UAVLand-v0` và `UAVSurveyLand-v0` không đổi.
 - **0.5.0**: thêm `UAVSurveyLand-v0` / `SurveyLandTask` (bay xa, khảo sát lưới 20×20, thấy bãi rồi hạ cánh), `policies.lawnmower` + `scripted_survey_lander`, spec `survey_land`. `UAVLand-v0` không đổi.

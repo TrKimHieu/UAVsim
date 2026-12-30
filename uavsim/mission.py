@@ -535,6 +535,9 @@ class TeamSurveyLandCfg(SurveyLandCfg):
     team_bonus: float = 20.0              # when the last UAV lands and all have landed; only UAVs still flying on that step can be paid
     near_dist: float = 1.5                # m, centre distance to a teammate below which w_near applies
     w_near: float = 0.3
+    w_nose: float = 0.10                  # nose-forward flight: weight on 1 - cos(nose, velocity) beyond nose_free, faded in above nose_min_speed
+    nose_free: float = 0.13               # no penalty within 30 deg of the nose (dodging)
+    nose_min_speed: float = 1.5           # m/s, below this a UAV may move in any direction (final alignment over the pad)
 
 
 class TeamSurveyLandTask(SurveyLandTask):
@@ -546,8 +549,8 @@ class TeamSurveyLandTask(SurveyLandTask):
     (only cells new to the TEAM, so re-scanning a teammate's area earns nothing) and is never observed.
     obs: SurveyLandTask's (`visited` = own map) + others (4 (D-1)): per teammate body-frame x, y, height difference / 100 m, heard flag;
     and the UAV's own memory and plan (uavsim/guidance.py): free_dist (96), search_goal (3), terrain (3), plan (4).
-    reward: SurveyLandTask's, with found_bonus paid once, at the team's first detection, to the finder + team_bonus - w_near closeness;
-    the yaw-rate penalty is refunded while the UAV does not know the pad."""
+    reward: SurveyLandTask's, with found_bonus paid once, at the team's first detection, to the finder + team_bonus - w_near closeness
+    - w_nose for cruising off the nose. LandTask's yaw-rate penalty applies in full while searching too: no spinning to search."""
     name = "team_survey_land"
     multi = True
 
@@ -618,11 +621,10 @@ class TeamSurveyLandTask(SurveyLandTask):
         done = (self._succ.all(1) & self._landed.any(1))[:, None].float()
         d = (pos[:, :, None] - pos[:, None]).norm(dim=-1)
         d = d + torch.eye(d.shape[-1], device=d.device) * 1e3
-        # Turning closes the 15 deg beam gaps and sweeps the pad cone, so LandTask's yaw-rate penalty is refunded while the pad is unknown
-        obs_near = torch.maximum(((2.8 - self._trunk_c) / 2.2).clamp(0.0, 1.0), ((1.35 - self._crown_c) / 0.35).clamp(0.0, 1.0))
-        yaw_w = (c.w_yaw_rate + self._smooth_s * (c.w_yaw_rate_final - c.w_yaw_rate)) * (1.0 - 0.85 * obs_near)
-        yaw_back = yaw_w * self.env.sim.rates[..., 2].pow(2).clamp(max=4.0) * ~self._was_known
-        return (super().reward() + yaw_back - c.found_bonus * self._found.float() + c.found_bonus * finder
+        # Fly nose first, as a real multirotor with a forward camera does: sliding sideways or backwards at cruise speed is penalised
+        ahead = self.env.body_xy(self.env.sim.vel[..., :2])[..., 0] / self._vh.clamp(min=0.1)                   # cos(angle between nose and velocity)
+        nose_pen = (1.0 - ahead - c.nose_free).clamp(min=0.0) * ((self._vh - c.nose_min_speed) / 1.0).clamp(0.0, 1.0)
+        return (super().reward() - c.w_nose * nose_pen - c.found_bonus * self._found.float() + c.found_bonus * finder
                 + c.team_bonus * done - c.w_near * (c.near_dist - d.amin(-1)).clamp(min=0.0))
 
     def observe(self):

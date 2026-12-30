@@ -7,20 +7,22 @@ Nạp: `PPO(env, spec.groups, spec.keys, scale=PROPRIO_SCALE).load("models/land_
 
 ---
 
-`team_survey_land.pt`: chính sách mức 3, **3 UAV cùng tìm một bãi đáp rồi cùng hạ cánh** (`experiments/train_team_survey.py`, DAgger 45 phút theo `policies.team_pilot` rồi PPO 90 phút, chọn mốc `ppo_050`, hạt giống 0, Colab Tesla T4, uavsim 0.7.0). Một mạng `DualActorCritic` dùng chung cho cả 3 UAV. Đây là chính sách **lai**: bộ hoạch định viết tay đề xuất lệnh, mạng ra lệnh cuối.
+`team_survey_land.pt`: chính sách mức 3, **3 UAV cùng tìm một bãi đáp rồi cùng hạ cánh** (`experiments/train_team_survey.py`, DAgger 45 phút theo `policies.team_pilot` rồi PPO 90 phút, chọn mốc `ppo_025`, hạt giống 0, Colab Tesla T4, uavsim 0.7.1). Một mạng `DualActorCritic` dùng chung cho cả 3 UAV. Đây là chính sách **lai**: bộ hoạch định viết tay đề xuất lệnh, mạng ra lệnh cuối. Từ 0.7.1 đội **bay thuận mũi, không xoay vòng vòng**; checkpoint 0.7.0 không dùng được với planner mới.
 
 Đánh giá trên thế giới cố định (`EVAL_WORLD_SEED = 777000`, **256 đội**, chính sách tất định; nguồn: [`eval_final.json`](../reports/team_survey_land/eval_final.json)):
 
 | | Model | Model, tắt liên lạc | Script viết tay |
 |---|---|---|---|
-| Cả đội hạ cánh | **92,6%** | 80,9% | 94,1% |
-| Từng UAV (trung bình; UAV 0 / 1 / 2) | 96,7% (96,5 / 97,3 / 96,5) | 92,3% (94,1 / 92,6 / 90,2) | 98,0% (97,7 / 97,3 / 99,2) |
-| Va chạm mỗi UAV (tán cây / đồng đội) | 1,4% (1,4 / 0) | 2,1% (1,3 / 0,8) | 1,0% (1,0 / 0) |
-| Hết giờ | 1,8% | 5,6% | 0,9% |
-| Thời gian hạ cánh | 64,6 s | 82,4 s | 65,6 s |
-| Vận tốc chạm đất, trung bình / lớn nhất | 0,10 / 0,26 m/s | 0,10 / 0,26 m/s | 0,10 / 0,10 m/s |
+| Cả đội hạ cánh (`team_success_all`) | **96,5%** | 90,6% | 94,9% |
+| Từng UAV (trung bình; UAV 0 / 1 / 2) | 98,6% (99,2 / 98,4 / 98,0) | 96,4% (96,5 / 96,1 / 96,5) | 97,8% (98,8 / 97,3 / 97,3) |
+| Va chạm mỗi UAV (tán cây / đồng đội) | 0,4% (0,4 / 0) | 0,4% (0,4 / 0) | 0,4% (0,4 / 0) |
+| Hết giờ | 1,0% | 3,3% | 1,8% |
+| Thời gian hạ cánh | 73,3 s | 88,4 s | 77,1 s |
+| Vận tốc chạm đất, trung bình / lớn nhất | 0,11 / 0,33 m/s | 0,10 / 0,29 m/s | 0,10 / 0,10 m/s |
+| Yaw rate trung bình (`mean_yaw_rate`) | **9,3 °/s** | 9,6 °/s | 9,6 °/s |
+| Bay mũi đi trước (`forward_flight_frac`) | **99,9%** | 99,9% | 99,8% |
 
-Sai số chuẩn khoảng ±1,7 điểm: model **chưa hơn** script viết tay. Một hạt giống, một lần huấn luyện.
+Sai số chuẩn khoảng ±1,2–1,9 điểm: model nhỉnh hơn script viết tay 1,6 điểm, **chưa đủ để khẳng định là hơn**. Đội bay tìm bãi trên tán cây (25–30 m). Chưa chạy thử trong Isaac Sim. Một hạt giống, một lần huấn luyện.
 
 Quan sát (15 khóa, `Encoder` mã hóa thành 327 số): `proprio`, `pos`, `heading`, `visited`, `others`, `pad_est`, `pad_close`, `pad_known`, `prev_action`, `motion_hist`, `lidar3d`, `free_dist`, `search_goal`, `terrain`, `plan`. Đổi `TeamSurveyLandTask` hoặc `Guidance` làm checkpoint này hết hiệu lực.
 

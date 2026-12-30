@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1
+
+Đội 3 UAV **bay thuận mũi, loại bỏ hoàn toàn kiểu xoay vòng vòng** của 0.7.0 (xoay trung bình 29 °/s tính cả chuyến), vốn chỉ bay được nhờ mô hình yaw tách rời trong `uavsim/sim.py` và không khớp UAV 6-DoF thật / Isaac Sim. Port giải pháp đã kiểm chứng ở nhánh `survey_land` 0.5.3 sang đội `(E, D, ...)`. Quan sát, vật lý (`sim.py`, `config.py`), cảm biến, `LandTask`, `SurveyLandTask` và `models/land_stage100.pt` không đổi.
+
+- **Planner (`uavsim/guidance.py`)**: xoá `spin`; mũi mỗi UAV bám hướng bay (`k_yaw = 1,0 1/s`, lệnh tối đa `0,6`), hướng về điểm đáp riêng khi còn dưới `10 m`, đứng yaw khi còn dưới `4 m` hoặc gần như đứng yên. Tốc độ `6,5 → 4,5 m/s`, chỉ bay hết tốc về phía mũi, lệch mũi nhiều thì còn `1,2 m/s`. Các hướng thử bám quanh hướng bay hiện tại nên quỹ đạo là đường cong liên tục. Đường bay lượn chữ S nông (`±10°`, chu kỳ `4 s`, ba UAV lệch pha nhau) để quét kín khe `15°` của `lidar3d`.
+- **Phối hợp giữ nguyên**: điểm đáp riêng, độ cao riêng, tránh đồng đội, chờ khi có đồng đội ngay phía dưới, chia sẻ bản đồ và vị trí bãi trong `60 m`. Đội vẫn bay tìm bãi **trên tán cây** (25–30 m).
+- **Thưởng (`TeamSurveyLandTask`)**: xoá khoản hoàn phạt tốc độ xoay khi chưa biết bãi; thêm phạt nhẹ khi bay hành trình lệch mũi quá `30°` hoặc bay lùi (`w_nose = 0,10`).
+- **Đánh giá & huấn luyện**: `evaluate` thêm `forward_flight_frac`, `backward_flight_frac`, `mean_agl_m`, `frac_above_14m`, `mean_speed_m_s`; `train_team_survey.py` lưu thêm `stage_000.pt`, chỉ chọn mốc có `mean_yaw_rate ≤ 15 °/s` (`--max-yaw`), báo cáo thêm bảng kiểm toán kiểu bay; test mới chặn kiểu xoay quay lại.
+- **Kết quả** (`models/team_survey_land.pt`, `reports/team_survey_land/`): DAgger 45 phút + PPO 90 phút trên Colab T4, seed 0, chọn `ppo_025`, 256 đội trên `EVAL_WORLD_SEED`:
+  - Model: cả đội **96,5%** (0.7.0: 92,6%), từng UAV 98,6%, va chạm 0,4% (đồng đội 0%), hết giờ 1,0%, chạm đất lỗi 0%, chạm đất 0,11 m/s (lớn nhất 0,33 m/s).
+  - Kiểu bay: `mean_yaw_rate` **9,3 °/s** (pha cuối 0,1 °/s), bay mũi đi trước **99,9%**, `term_att_rate` 0,4 °/s, `term_action_rate` 0,009, góc nghiêng trung bình 9,0°.
+  - Cùng model, tắt liên lạc: cả đội 90,6%, vùng quét trùng 47,5% (có liên lạc: 38,4%).
+  - Script viết tay `team_pilot`: cả đội 94,9%. PPO nhỉnh hơn 1,6 điểm, vẫn nằm trong sai số.
+  - Thời gian hạ cánh dài hơn (`64,6 → 73,3 s`) vì bay chậm hơn. Chưa kiểm chứng trong Isaac Sim.
+
 ## 0.7.0
 
 Huấn luyện mức 3 (3 UAV). `LandTask`, `SurveyLandTask` và `models/land_stage100.pt` không đổi (so từng bit quỹ đạo với 0.6.0).

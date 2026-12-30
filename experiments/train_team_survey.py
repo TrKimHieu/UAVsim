@@ -2,7 +2,8 @@
 
   1. DAgger   imitation of `policies.team_pilot`                                      -> dagger_part.pt (periodic), dagger.pt
   2. PPO      fine-tuning from dagger.pt: critic warm-up, small steps, low noise      -> ppo_part.pt (periodic), ppo_025/050/075/100.pt
-  3. choose   the best of them on validation worlds (seed 888)                        -> best.pt
+  3. choose   the best of them on validation worlds (seed 888), among those that turn no faster than --max-yaw deg/s on average: a spinning
+              UAV would not fly on real hardware or in Isaac Sim                      -> best.pt
   4. report   once on the fixed evaluation worlds (EVAL_WORLD_SEED): best.pt, the same best.pt without communication (comm_range = 0), and the
               hand-written pilot                                                      -> eval_final.json, report.md, curves.png
 
@@ -29,6 +30,8 @@ from uavsim.rl import PPO
 
 TASK, VAL_WORLD_SEED = "team_survey_land", 888
 STAGES = ("dagger", "ppo_025", "ppo_050", "ppo_075", "ppo_100")
+FLIGHT = ("mean_yaw_rate_deg_s", "mean_att_rate_deg_s", "mean_action_rate", "mean_tilt_deg", "term_yaw_rate_deg_s", "term_att_rate_deg_s", "term_action_rate",
+          "forward_flight_frac", "backward_flight_frac", "mean_speed_m_s", "mean_agl_m", "frac_above_14m")          # how the UAVs fly (`evaluate`)
 PPO_HP = dict(critic_warmup=12, lr=1e-4, lr_final=0.1, clip=0.12, target_kl=0.01, max_log_std=-1.9, end_max_log_std=-2.6, std_anneal_start=0.3,
               progress_start=0.65, caps_t=0.05, caps_s=0.03)
 
@@ -43,6 +46,7 @@ def parse(argv=None):
     ap.add_argument("--final-batches", type=int, default=4, help="final episodes = eval-envs x final-batches, per policy")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--max-yaw", type=float, default=15.0, help="deg/s, mean yaw rate allowed for the chosen checkpoint")
     ap.add_argument("--save-minutes", type=float, default=5.0, help="time between periodic checkpoints")
     ap.add_argument("--no-freeze-land", action="store_true", help="let PPO change the landing policy too")
     ap.add_argument("--max-eval-steps", type=int, default=None, help="cut evaluations short (smoke test only)")
@@ -63,7 +67,7 @@ def team_row(r):
                 bad_touchdown=mean("bad_touchdown"), timeout=mean("timeout"), mean_time_success_s=mean("mean_time_success_s"),
                 coverage_at_end=r["coverage_at_end"], overlap=r["overlap"], link_rate_at_end=r["link_rate_at_end"],
                 time_to_first_detection_s=r["time_to_first_detection_s"], mean_touch_vz_m_s=mean("mean_touch_vz_m_s"),
-                max_touch_vz_m_s=max(big) if big else None, mean_touch_dist_m=mean("mean_touch_dist_m"), term_att_rate_deg_s=mean("term_att_rate_deg_s"))
+                max_touch_vz_m_s=max(big) if big else None, mean_touch_dist_m=mean("mean_touch_dist_m"), **{k: mean(k) for k in FLIGHT})
 
 
 def run(a):
@@ -109,6 +113,8 @@ def run(a):
     dump(dict(vars(a), task=TASK, gpu=gpu, obs_keys=spec.keys, obs_dim=ppo.enc.dim, comm_range=env.task.c.comm_range, ppo_stage=PPO_HP,
               hp={k: str(v) for k, v in ppo.hp.items()}), "config.json")
     every = a.save_minutes * 60
+    if not have("stage_000"):
+        save(ppo, "stage_000")                                    # the untrained network
 
     # ---- 1. imitation
     if not have("dagger"):
@@ -177,7 +183,7 @@ def run(a):
             dump(r, f"val_{n}.json")
         res[n] = team_row(r)
         say("VAL", n, short(res[n]))
-    best = max(names, key=lambda n: (res[n]["team_success_all"] + res[n]["success"] - res[n]["collision"]))
+    best = max(names, key=lambda n: (res[n]["mean_yaw_rate_deg_s"] <= a.max_yaw, res[n]["team_success_all"] + res[n]["success"] - res[n]["collision"]))
     ppo.load(path(best)); save(ppo, "best")
     say("chosen", best)
     del val_env
@@ -228,11 +234,12 @@ def report(a, out, gpu):
             ("Vận tốc chạm đất, trung bình / lớn nhất", lambda m: nu(m["mean_touch_vz_m_s"]) + " / " + nu(m["max_touch_vz_m_s"], " m/s")),
             ("Sai số tới tâm bãi", lambda m: nu(m["mean_touch_dist_m"], " m"))]
     n, M, N, H = S["trained"]["episodes"], S["trained"], S["trained_no_comm"], S["team_pilot"]
-    p = (M["team_success_all"] * n + 2) / (n + 4)                                 # Agresti-Coull: no "± 0" at 0% or 100%
-    se = 100 * (p * (1 - p) / (n + 4)) ** 0.5
+    err = lambda m: 100 * ((q := (m["team_success_all"] * n + 2) / (n + 4)) * (1 - q) / (n + 4)) ** 0.5      # Agresti-Coull: no "± 0" at 0% or 100%
+    se = sorted(err(m) for m in (M, N, H))
+    se_diff = (err(M) ** 2 + err(H) ** 2) ** 0.5
     gain, lead = 100 * (M["team_success_all"] - N["team_success_all"]), 100 * (M["team_success_all"] - H["team_success_all"])
     dec = lambda v: f"{v:.1f}".replace(".", ",")
-    verdict = "nằm trong sai số, chưa thể nói bên nào hơn" if abs(lead) <= se else "lớn hơn sai số chuẩn của một cột"
+    verdict = "nằm trong sai số, chưa thể nói bên nào hơn" if abs(lead) <= 2 * se_diff else "lớn hơn hai lần sai số chuẩn của hiệu"
     L = ["# Báo cáo: Đội 3 UAV cùng tìm bãi đáp rồi cùng hạ cánh", "",
          "*Tạo tự động bởi `experiments/train_team_survey.py`. Mọi số liệu dưới đây lấy từ lần chạy này (`eval_final.json`, `train_log.csv`).*", "",
          "## 1. Nhiệm vụ", "",
@@ -245,15 +252,30 @@ def report(a, out, gpu):
          "- Cảm biến: `pad`, `lidar3d` (72 tia lọc mặt đất); hành động 4 chiều (tiến, trái, yaw, lên/xuống).",
          f"- Quan sát đưa vào mạng: {len(getattr(a, 'obs_keys', SPECS[TASK].keys))} khóa ({getattr(a, 'obs_dim', 327)} số, gồm `others` và bộ nhớ/hoạch định `Guidance`).",
          "- Mạng: `DualActorCritic` (MLP [256, 256] tanh, tách nhánh tìm bãi và hạ cánh), dùng chung cho cả 3 UAV.",
+         "- **Bay thuận mũi, không xoay vòng vòng**: mũi mỗi UAV bám hướng bay (`k_yaw = 1,0 1/s`, lệnh yaw tối đa `0,6`), hết tốc độ `4,5 m/s` chỉ về phía mũi và còn `1,2 m/s` khi cua gắt, đứng yaw khi cách điểm đáp dưới `4 m`. Đường bay lượn chữ S nông (`±10°`, chu kỳ `4 s`, ba UAV lệch pha nhau) để các tia lidar cách nhau `15°` quét kín cả vật cản nằm đúng hướng va chạm.",
+         "- Thưởng: phạt `yaw_rate` áp dụng đầy đủ ở cả pha tìm bãi lẫn hạ cánh, thêm phạt nhẹ khi bay hành trình lệch mũi quá `30°` hoặc bay lùi (`w_nose = 0,10`).",
          f"- Huấn luyện: DAgger {a.dagger_minutes:g} phút (theo `policies.team_pilot`) → PPO {a.ppo_minutes:g} phút ({a.envs} thế giới × 3 UAV, `freeze_landing={not a.no_freeze_land}`, `lr=1e-4`, `clip=0.12`, `target_kl=0.01`, `caps_t=0.05`, `caps_s=0.03`), hạt giống {a.seed}.",
-         f"- Phần cứng: {gpu}. Mốc được chọn trên thế giới kiểm định (`{VAL_WORLD_SEED}`): **{out['chosen']}**.", "",
+         f"- Phần cứng: {gpu}. Mốc được chọn trên thế giới kiểm định (`{VAL_WORLD_SEED}`), trong các mốc có `mean_yaw_rate ≤ {getattr(a, 'max_yaw', 15.0):g} °/s`: **{out['chosen']}**.", "",
          "## 3. Huấn luyện", "",
          "![đường cong huấn luyện](curves.png)", "",
          "## 4. Đánh giá (chính sách tất định, thế giới mới, hạt giống khác)", "",
          f"Đánh giá trên thế giới cố định `EVAL_WORLD_SEED = {EVAL_WORLD_SEED}`: {n} episode mỗi cột, cùng thế giới và hạt giống, chính sách tất định.", "",
          "| | " + " | ".join(t for _, t in cols) + " |", "|---" * (len(cols) + 1) + "|"]
     L += [f"| {name} | " + " | ".join(f(S[k]) for k, _ in cols) + " |" for name, f in rows]
-    L += ["", f"Sai số chuẩn của tỉ lệ cả đội: khoảng ±{dec(se)} điểm phần trăm mỗi cột.", "",
+    L += ["", f"Sai số chuẩn của tỉ lệ cả đội: khoảng ±{dec(se[0])}–{dec(se[-1])} điểm phần trăm mỗi cột; của hiệu giữa model và script viết tay: khoảng ±{dec(se_diff)} điểm.", ""]
+    if "forward_flight_frac" in M:
+        p2, n1, n3 = lambda v: "–" if v is None else f"{100 * v:.2f}%".replace(".", ","), lambda v: "–" if v is None else dec(v), lambda v: "–" if v is None else f"{v:.3f}".replace(".", ",")
+        audit = [("Mũi đi trước, `cos(mũi, vận tốc) > 0,7`", lambda m: p2(m["forward_flight_frac"])), ("Bay lùi, `cos < 0`", lambda m: p2(m["backward_flight_frac"])),
+                 ("Yaw rate trung bình / pha cuối (°/s)", lambda m: n1(m["mean_yaw_rate_deg_s"]) + " / " + n1(m["term_yaw_rate_deg_s"])),
+                 ("Att rate trung bình / pha cuối (°/s)", lambda m: n1(m["mean_att_rate_deg_s"]) + " / " + n1(m["term_att_rate_deg_s"])),
+                 ("Action rate trung bình / pha cuối", lambda m: n3(m["mean_action_rate"]) + " / " + n3(m["term_action_rate"])),
+                 ("Góc nghiêng trung bình (°)", lambda m: n1(m["mean_tilt_deg"])), ("Tốc độ trung bình (m/s)", lambda m: nu(m["mean_speed_m_s"])),
+                 ("Độ cao trung bình (m)", lambda m: n1(m["mean_agl_m"])), ("Thời gian trên 14 m", lambda m: pc(m["frac_above_14m"]))]
+        L += ["### Kiểm toán độ cao và độ thuận mũi", "",
+              "Trung bình trên 3 UAV, cùng các episode ở bảng trên. Bước hành trình là bước có `vh > 1,5 m/s`; pha cuối là lúc thấp hơn 3,5 m. Đội bay tìm bãi trên tán cây (25–30 m) nên phần lớn thời gian ở trên 14 m.", "",
+              "| | " + " | ".join(t for _, t in cols) + " |", "|---" * (len(cols) + 1) + "|"]
+        L += [f"| {name} | " + " | ".join(f(S[k]) for k, _ in cols) + " |" for name, f in audit] + [""]
+    L += [
           "### Phân tích nhanh", "",
           f"- **Liên lạc:** tắt liên lạc (`comm_range = 0`: không gộp bản đồ, không nhận vị trí bãi, không thấy đồng đội qua `others`) thì tỉ lệ cả đội {'giảm' if gain >= 0 else 'tăng'} {dec(abs(gain))} điểm ({pc(M['team_success_all'])} → {pc(N['team_success_all'])}), vùng quét trùng {pc(M['overlap'])} → {pc(N['overlap'])}.",
           f"- **So với script viết tay:** model {'hơn' if lead > 0 else 'kém'} {dec(abs(lead))} điểm, tức {round(abs(lead) * n / 100)} đội trên {n} ({pc(M['team_success_all'])} so với {pc(H['team_success_all'])}), {verdict}.", "",
@@ -262,7 +284,7 @@ def report(a, out, gpu):
     clips = read_gifs(a.out)
     if clips:
         L += ["", "## 5. Các giai đoạn huấn luyện (một episode, chính sách tất định, thế giới riêng)", "",
-              f"Cùng một episode (seed {clips['000']['seed']}) cho cả 4 mốc, tua nhanh khoảng {clips['000']['speed']:.0f}×. Mốc `0` là mạng sau DAgger, trước PPO.", "",
+              f"Cùng một episode (seed {clips['000']['seed']}) cho cả 4 mốc, tua nhanh khoảng {clips['000']['speed']:.0f}×. Mốc `0` là mạng sau DAgger, trước PPO (`checkpoints/dagger.pt`; còn `checkpoints/stage_000.pt` là mạng khởi tạo, chưa học gì).", "",
               *[x for i in range(0, len(clips), 2) for x in gif_rows(list(clips.items())[i:i + 2], nu)],
               "Hình: bản đồ nhìn từ trên (tán cây mờ, thân cây chấm nâu), quỹ đạo từng UAV theo màu, vòng tròn = bãi đáp, chấm trắng = lidar, khung góc phải = camera tổng hợp trên UAV đầu tiên.", "",
               "Đây là lượt đầu tiên mà cả 4 mốc đều hạ cánh đủ 3 UAV và đủ ngắn để xem, nên GIF chỉ minh họa cách bay, **không đại diện cho tỉ lệ thành công**. "
@@ -272,6 +294,7 @@ def report(a, out, gpu):
           f"- **Một hạt giống huấn luyện** (seed {a.seed}): chưa biết kết quả dao động bao nhiêu giữa các lần huấn luyện.",
           "- Nhánh hạ cánh " + ("cũng được PPO chỉnh (`--no-freeze-land`)." if a.no_freeze_land else "được giữ nguyên (`freeze_landing`) trong lúc PPO tinh chỉnh, để giữ chạm đất êm."),
           "- Lúc tìm bãi, UAV bay **trên** tán cây (khoảng 25–30 m), nên không so trực tiếp được với bản mức 2 bay dưới tán.",
+          "- Kiểu bay đã hợp với UAV thật hơn (không xoay liên tục, không bay lùi), nhưng `uavsim` không mô phỏng mô-men rotor 6-DoF và chính sách **chưa được chạy thử trong Isaac Sim**.",
           "- Liên lạc là lý tưởng trong tầm `60 m` (không mất gói, không trễ, cây và địa hình không che sóng); cảm biến bãi đáp là bộ phát hiện lý tưởng hóa."]
     if a.smoke:
         L.insert(1, "\n> Bản chạy thử (`--smoke`): các con số không có ý nghĩa.")
